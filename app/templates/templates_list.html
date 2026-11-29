@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% block title %}Templates · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="mb-3">
+  <h1 class="h3 mb-0">Templates</h1>
+  <div class="text-secondary small">Create and manage the PDF layouts your tailored resumes render into.</div>
+</div>
+
+<div id="tplerr"></div>
+{% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+{% set at_limit = (not user.is_admin) and (user.template_count >= limit) %}
+
+
+<form method="post" action="/templates/generate" id="tplform">
+  <div class="card shadow-sm mb-4">
+    <div class="card-body pb-3">
+      <div class="pane-head">
+        <span class="step-badge">＋</span>
+        <span class="pane-title">Generate a new template</span>
+        <span class="pane-sub">the AI designs a single-column, ATS-friendly layout, editable after</span>
+      </div>
+      <div class="row g-3">
+        <div class="col-md-6">
+          <label class="form-label small text-secondary mb-1" for="name">Template name</label>
+          <input class="form-control" id="name" name="name" type="text" placeholder="e.g. Backend, Clean Classic" required {% if at_limit %}disabled{% endif %}>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label small text-secondary mb-1" for="note">Style note <span class="text-body-tertiary">(optional)</span></label>
+          <input class="form-control" id="note" name="note" type="text" placeholder="e.g. Conservative; tight margins for a 2-page fit." {% if at_limit %}disabled{% endif %}>
+        </div>
+      </div>
+      <div class="form-text mt-2">The AI also picks a matching font for the design it generates, change it anytime from the template's own page.</div>
+    </div>
+    <div class="card-footer-bar">
+      <span class="text-secondary small">
+        {% if user.is_admin %}Generated: {{ user.template_count }} <span class="text-body-tertiary">(admin, no limit)</span>
+        {% elif at_limit %}Limit reached ({{ user.template_count }} of {{ limit }}). Ask an admin to reset your count.
+        {% else %}Generated: <strong>{{ user.template_count }} of {{ limit }}</strong>{% endif %}
+      </span>
+      <button class="btn btn-primary px-4" type="submit" id="tplbtn" {% if at_limit %}disabled{% endif %}>Generate template</button>
+    </div>
+  </div>
+</form>
+
+{% if templates %}
+<div class="card shadow-sm">
+  <div class="list-group list-group-flush">
+    {% for tpl in templates %}
+    <div class="list-group-item py-3">
+      <div class="d-flex justify-content-between align-items-center gap-3 flex-wrap">
+        <div class="min-w-0">
+          <div class="d-flex align-items-center gap-2 flex-wrap">
+            <a href="/templates/{{ tpl.id }}" class="fw-semibold text-decoration-none link-body-emphasis">{{ tpl.name }}</a>
+            {% if tpl.font_theme %}<span class="chip chip-muted">{{ tpl.font_theme }}</span>{% endif %}
+          </div>
+          {% if tpl.note %}<div class="text-secondary small mt-1 text-truncate" style="max-width:640px">{{ tpl.note }}</div>{% endif %}
+          <div class="text-secondary small mt-1">
+            Updated {{ tpl.updated_at.strftime('%b %d, %Y') }}
+            {% if tpl.input_tokens or tpl.output_tokens %} · {{ '{:,}'.format(tpl.input_tokens + tpl.output_tokens) }} tokens · ${{ '%.4f'|format(tpl.cost or 0) }}{% endif %}
+          </div>
+        </div>
+        <div class="d-flex align-items-center gap-2 flex-shrink-0">
+          <a class="btn btn-outline-secondary btn-sm" href="/templates/{{ tpl.id }}/pdf" target="_blank">PDF</a>
+          <a class="btn btn-primary btn-sm" href="/templates/{{ tpl.id }}">Open</a>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% else %}
+<div class="card shadow-sm">
+  <div class="card-body text-center text-secondary py-5">
+    <div class="mb-1">No templates yet.</div>
+    <span class="small">Generate your first one above.</span>
+  </div>
+</div>
+{% endif %}
+
+<div class="overlay" id="tpl-overlay">
+  <div class="card shadow" style="width:360px">
+    <div class="card-body text-center">
+      <div class="spinner-border text-primary mb-2"></div>
+      <h2 class="h5 mb-1">Generating your template</h2>
+      <div class="text-secondary small">This usually takes a few seconds.</div>
+      <ul class="steps" id="tpl-steps">
+        <li data-step="Designing layout"><span class="dot"></span> Designing layout</li>
+        <li data-step="Rendering preview"><span class="dot"></span> Rendering preview</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var form = document.getElementById('tplform');
+  var overlay = document.getElementById('tpl-overlay');
+  var stepEls = Array.prototype.slice.call(document.querySelectorAll('#tpl-steps li'));
+  var errBox = document.getElementById('tplerr');
+
+  function setActive(name) {
+    var idx = stepEls.findIndex(function (el) { return el.dataset.step === name; });
+    if (idx < 0) return;
+    stepEls.forEach(function (el, i) {
+      el.classList.remove('active', 'done');
+      if (i < idx) el.classList.add('done'); else if (i === idx) el.classList.add('active');
+    });
+  }
+  function showError(msg) {
+    overlay.classList.remove('show');
+    errBox.innerHTML = '<div class="alert alert-danger"></div>';
+    errBox.firstChild.textContent = msg;
+    window.scrollTo(0, 0);
+    var b = document.getElementById('tplbtn');
+    b.disabled = false; b.textContent = 'Generate template';
+  }
+
+  form.addEventListener('submit', async function (e) {
+    e.preventDefault();
+    errBox.innerHTML = '';
+    document.getElementById('tplbtn').disabled = true;
+    overlay.classList.add('show');
+    setActive('Designing layout');
+    try {
+      var resp = await fetch('/templates/generate/stream', { method: 'POST', body: new FormData(form) });
+      if (!resp.ok || !resp.body) { showError('Generation request failed (' + resp.status + ').'); return; }
+      var reader = resp.body.getReader();
+      var dec = new TextDecoder();
+      var buf = '';
+      while (true) {
+        var chunk = await reader.read();
+        if (chunk.done) break;
+        buf += dec.decode(chunk.value, { stream: true });
+        var nl;
+        while ((nl = buf.indexOf('\n')) >= 0) {
+          var raw = buf.slice(0, nl).trim();
+          buf = buf.slice(nl + 1);
+          if (!raw) continue;
+          var msg = JSON.parse(raw);
+          if (msg.stage === 'status') setActive(msg.step);
+          else if (msg.stage === 'done') { window.location = msg.url; return; }
+          else if (msg.stage === 'error') { showError(msg.message); return; }
+        }
+      }
+      showError('Generation ended unexpectedly. Please try again.');
+    } catch (err) {
+      showError('Network error during generation. Please try again.');
+    }
+  });
+})();
+</script>
+{% endblock %}

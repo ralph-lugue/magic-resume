@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Pending approval · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="row justify-content-center mt-5">
+  <div class="col-12 col-md-6">
+    <div class="card shadow-sm">
+      <div class="card-body p-4">
+        <h1 class="h4 mb-1">Access pending</h1>
+        <p class="text-secondary">Your account isn't approved for use yet.</p>
+        <p class="text-secondary">An administrator needs to grant your account usage permission. Please check back later.</p>
+        <form method="post" action="/logout" class="mt-3">
+          <button class="btn btn-outline-secondary" type="submit">Log out</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

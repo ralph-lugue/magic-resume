@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}Settings · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="mb-3">
+  <h1 class="h3 mb-0">Settings</h1>
+  <div class="text-secondary small">Preferences applied when you tailor resumes.</div>
+</div>
+
+<ul class="nav nav-pills mb-3">
+  <li class="nav-item"><a class="nav-link active" href="/settings">Preferences</a></li>
+  <li class="nav-item"><a class="nav-link" href="/settings/usage">AI usage</a></li>
+</ul>
+
+{% if saved %}<div class="alert alert-success">Settings saved.</div>{% endif %}
+
+<form method="post" action="/settings">
+  <div class="card shadow-sm" style="max-width:680px">
+    <div class="list-group list-group-flush">
+      <div class="list-group-item py-3">
+        <div class="form-check form-switch d-flex align-items-start gap-3 ps-0 mb-0">
+          <div class="flex-grow-1">
+            <label class="form-check-label fw-semibold" for="precheck_enabled">Pre-generation checks</label>
+            <div class="text-secondary small">Before generating, scan the job description for a duplicate company,
+            language, location, or work-model requirement and show a review popup. Costs no tokens.</div>
+          </div>
+          <input class="form-check-input ms-0 mt-1 flex-shrink-0" style="width:2.4em; height:1.3em"
+                 type="checkbox" role="switch" name="precheck_enabled" id="precheck_enabled"
+                 value="1" {% if user.precheck_enabled %}checked{% endif %}>
+        </div>
+      </div>
+
+      <div class="list-group-item py-3">
+        <div class="form-check form-switch d-flex align-items-start gap-3 ps-0 mb-0">
+          <div class="flex-grow-1">
+            <label class="form-check-label fw-semibold" for="skills_in_heading">Show top 5 skills in the heading</label>
+            <div class="text-secondary small">When on, tailored resumes show the 5 most JD-relevant skills next to
+            the job title in the heading. Applies to every generation.</div>
+          </div>
+          <input class="form-check-input ms-0 mt-1 flex-shrink-0" style="width:2.4em; height:1.3em"
+                 type="checkbox" role="switch" name="skills_in_heading" id="skills_in_heading"
+                 value="1" {% if user.skills_in_heading %}checked{% endif %}>
+        </div>
+      </div>
+
+      <div class="list-group-item py-3">
+        <label class="fw-semibold mb-1" for="filename_suffix">Downloaded filename</label>
+        <div class="text-secondary small mb-2">Add something to the end of "Name.pdf" so multiple applications'
+        downloads are easy to tell apart.</div>
+        <select class="form-select" name="filename_suffix" id="filename_suffix" style="max-width:340px">
+          <option value="" {% if not user.filename_suffix %}selected{% endif %}>Just the name: "Name.pdf"</option>
+          <option value="title" {% if user.filename_suffix == 'title' %}selected{% endif %}>Add job title: "Name_Job_Title.pdf"</option>
+          <option value="company" {% if user.filename_suffix == 'company' %}selected{% endif %}>Add company name: "Name_Company.pdf"</option>
+        </select>
+      </div>
+
+      <div class="list-group-item py-3">
+        <label class="fw-semibold" for="interview_prompt">Additional prompt (optional)</label>
+        <div class="text-secondary small mb-2">Paste your own text here once. <strong>Copy resume + JD</strong>
+        on a resume's page will append it at the end. Leave blank to skip it entirely.</div>
+        <textarea class="form-control" name="interview_prompt" id="interview_prompt" rows="5"
+                  placeholder="Optional, anything you want appended after the resume and job description.">{{ user.interview_prompt }}</textarea>
+      </div>
+    </div>
+    <div class="card-footer-bar">
+      <span class="text-secondary small">Changes take effect on your next generation.</span>
+      <button class="btn btn-primary px-4" type="submit">Save settings</button>
+    </div>
+  </div>
+</form>
+
+<div class="card shadow-sm mt-3" style="max-width:680px" id="extension">
+  <div class="card-body">
+    <div class="fw-semibold mb-1">Browser extension</div>
+    {% if not user.extension_enabled %}
+    <div class="text-secondary small">Not available for your account yet, ask an admin to grant extension access.</div>
+    {% else %}
+    <div class="text-secondary small mb-2">
+      The extension authenticates with this token instead of your login, paste it into the extension's popup once.
+      Regenerating immediately invalidates the previous token everywhere it's in use.
+    </div>
+    {% if user.extension_token %}
+    <div class="input-group mb-2" style="max-width:480px">
+      <input type="text" class="form-control font-monospace small" id="extToken" value="{{ user.extension_token }}" readonly>
+      <button class="btn btn-outline-secondary" type="button" id="extTokenCopy">Copy</button>
+    </div>
+    {% else %}
+    <div class="text-secondary small mb-2">No token generated yet.</div>
+    {% endif %}
+    <form method="post" action="/settings/extension-token" class="mb-0"
+          {% if user.extension_token %}data-confirm="Regenerate your extension token? The old one will stop working immediately." data-confirm-title="Regenerate token"{% endif %}>
+      <button class="btn btn-outline-secondary btn-sm" type="submit">{{ 'Regenerate token' if user.extension_token else 'Generate token' }}</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+<script>
+(function () {
+  var copyBtn = document.getElementById('extTokenCopy');
+  if (!copyBtn) return;
+  copyBtn.addEventListener('click', function () {
+    var input = document.getElementById('extToken');
+    navigator.clipboard.writeText(input.value).then(function () {
+      copyBtn.textContent = 'Copied';
+      setTimeout(function () { copyBtn.textContent = 'Copy'; }, 1200);
+    });
+  });
+})();
+</script>
+{% endblock %}

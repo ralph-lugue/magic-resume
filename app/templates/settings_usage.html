@@ -1,0 +1,231 @@
+{% extends "base.html" %}
+{% block title %}AI usage · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="mb-3">
+  <h1 class="h3 mb-0">Settings</h1>
+  <div class="text-secondary small">Your AI usage: what you generated, with which models, and what it cost.</div>
+</div>
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+  <ul class="nav nav-pills">
+    <li class="nav-item"><a class="nav-link" href="/settings">Preferences</a></li>
+    <li class="nav-item"><a class="nav-link active" href="/settings/usage">AI usage</a></li>
+  </ul>
+  <div class="d-flex align-items-center gap-2 flex-wrap">
+    <div class="btn-group btn-group-sm" role="group">
+      {% for key, name in [('today','Today'), ('yesterday','Yesterday'), ('7d','7 days'), ('30d','30 days')] %}
+      <a class="btn {{ 'btn-primary' if range_key == key else 'btn-outline-secondary' }}" href="/settings/usage?range={{ key }}">{{ name }}</a>
+      {% endfor %}
+    </div>
+    <form method="get" action="/settings/usage" class="m-0">
+      <input type="hidden" name="range" value="day">
+      <input type="date" name="date" value="{{ date }}" onchange="this.form.submit()"
+             class="form-control form-control-sm {{ 'border-primary text-primary' if range_key == 'day' }}" style="width:150px"
+             title="Show a specific day">
+    </form>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-md-6 col-xl-3">
+    <div class="card shadow-sm h-100"><div class="card-body">
+      <div class="text-secondary small mb-1">Resumes generated</div>
+      <div class="h3 mb-1">{{ kpis.resumes }}</div>
+      <div class="text-secondary small">
+        {% if kpis.avg_secs %}avg {{ kpis.avg_secs }}s{% endif %}
+        {% if kpis.avg_ats %} · avg ATS <span class="{{ 'text-success' if kpis.avg_ats >= 90 else 'text-warning' }}">{{ kpis.avg_ats }}%</span>{% endif %}
+        {% if not kpis.avg_secs and not kpis.avg_ats %}none in this period{% endif %}
+      </div>
+    </div></div>
+  </div>
+  <div class="col-md-6 col-xl-3">
+    <div class="card shadow-sm h-100"><div class="card-body">
+      <div class="text-secondary small mb-1">AI tokens</div>
+      <div class="h3 mb-1">{{ '{:,}'.format(kpis.tokens) }}</div>
+      <div class="text-secondary small">{{ '{:,}'.format(kpis.in_tok) }} in · {{ '{:,}'.format(kpis.out_tok) }} out{% if kpis.avg_tok_resume %} · avg {{ '{:,}'.format(kpis.avg_tok_resume) }}/resume{% endif %}</div>
+    </div></div>
+  </div>
+  <div class="col-md-6 col-xl-3">
+    <div class="card shadow-sm h-100"><div class="card-body">
+      <div class="text-secondary small mb-1">Estimated cost</div>
+      <div class="h3 mb-1">${{ '%.4f'|format(kpis.cost) }}</div>
+      <div class="text-secondary small">{% if kpis.avg_cost_resume %}avg ${{ '%.4f'|format(kpis.avg_cost_resume) }} per resume{% else %}all AI activity in this period{% endif %}</div>
+    </div></div>
+  </div>
+  <div class="col-md-6 col-xl-3">
+    <div class="card shadow-sm h-100"><div class="card-body">
+      <div class="text-secondary small mb-1">Lifetime</div>
+      <div class="h3 mb-1">${{ '%.4f'|format(kpis.life_cost) }}</div>
+      <div class="text-secondary small">{{ '{:,}'.format(kpis.life_tokens) }} tokens all-time</div>
+    </div></div>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="{{ 'col-lg-8' if series.days|length > 1 else 'col-12 d-none' }}">
+    <div class="card shadow-sm h-100">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-baseline mb-2">
+          <span class="fw-semibold">Daily activity</span>
+          <span class="chip chip-muted">{{ label }}</span>
+        </div>
+        <div style="height:250px"><canvas id="chart"></canvas></div>
+      </div>
+    </div>
+  </div>
+  <div class="{{ 'col-lg-4' if series.days|length > 1 else 'col-lg-5' }}">
+    <div class="card shadow-sm h-100">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-baseline mb-3">
+          <span class="fw-semibold">Where your spend went</span>
+          {% if series.days|length <= 1 %}<span class="chip chip-muted">{{ label }}</span>{% endif %}
+        </div>
+        {% set total_cost = kpis.cost if kpis.cost > 0 else 1 %}
+        {% for name, s in split.items() %}
+        <div class="mb-3">
+          <div class="d-flex justify-content-between small mb-1">
+            <span>{{ name }} <span class="text-secondary">· {{ s.count }}</span></span>
+            <span class="text-secondary">${{ '%.4f'|format(s.cost) }}</span>
+          </div>
+          <div class="progress" style="height:6px">
+            <div class="progress-bar {{ ['bg-primary','bg-info','bg-success','bg-warning','bg-dark'][loop.index0] }}"
+                 style="width: {{ (100 * s.cost / total_cost) | round(1) }}%"></div>
+          </div>
+        </div>
+        {% endfor %}
+        {% if model_rows %}
+        <hr class="my-3">
+        <div class="fw-semibold small mb-2">By model</div>
+        {% for m in model_rows %}
+        <div class="d-flex justify-content-between small mb-1">
+          <span class="chip chip-muted">{{ m.label }}</span>
+          <span class="text-secondary">{{ m.count }} · {{ '{:,}'.format(m.tokens) }} tok · ${{ '%.4f'|format(m.cost) }}</span>
+        </div>
+        {% endfor %}
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if profile_rows %}
+<div class="card shadow-sm mb-3">
+  <div class="card-body pb-0">
+    <div class="d-flex justify-content-between align-items-baseline">
+      <span class="fw-semibold">By profile</span>
+      <span class="chip chip-muted">{{ label }}</span>
+    </div>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead>
+        <tr>
+          <th class="ps-3">Source</th>
+          <th class="text-end">Resumes</th>
+          <th class="text-end">Tokens</th>
+          <th class="text-end">Est. cost</th>
+          <th class="text-center">Avg ATS</th>
+          <th class="text-end pe-3">Last used</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in profile_rows %}
+        <tr>
+          <td class="ps-3">
+            {% if r.is_profile %}<span class="chip">{{ r.name }}</span>
+            {% else %}<span class="text-secondary">{{ r.name }}</span>{% endif %}
+          </td>
+          <td class="text-end">{{ r.resumes }}</td>
+          <td class="text-end">{{ '{:,}'.format(r.tokens) }}</td>
+          <td class="text-end">${{ '%.4f'|format(r.cost) }}</td>
+          <td class="text-center">{% if r.avg_ats %}<span class="badge rounded-pill {{ 'text-bg-success' if r.avg_ats >= 90 else 'text-bg-warning' }}">{{ r.avg_ats }}%</span>{% else %}<span class="text-body-tertiary">N/A</span>{% endif %}</td>
+          <td class="text-end pe-3 text-secondary small">{{ r.last.strftime('%b %d, %H:%M') if r.last else 'Never' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+<div class="card shadow-sm">
+  <div class="card-body pb-0">
+    <div class="d-flex justify-content-between align-items-baseline">
+      <span class="fw-semibold">Activity ledger</span>
+      <span class="chip chip-muted">{{ label }}{% if truncated %} · latest 100{% endif %}</span>
+    </div>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead>
+        <tr>
+          <th class="ps-3">When</th>
+          <th>Type</th>
+          <th>Item</th>
+          <th>Model</th>
+          <th class="text-end">Tokens</th>
+          <th class="text-end pe-3">Est. cost</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for it in items %}
+        <tr>
+          <td class="ps-3 text-secondary small text-nowrap">{{ it.at.strftime('%b %d, %H:%M') if it.at else 'Never' }}</td>
+          <td><span class="chip {{ {'Resume':'','Template':'chip-muted','Profile':'chip-muted','Answers':'chip-muted','Cover letter':'chip-muted','Other':'chip-muted'}[it.kind] }}">{{ it.kind }}</span></td>
+          <td class="min-w-0">
+            {% if it.url %}<a href="{{ it.url }}" class="text-decoration-none link-body-emphasis">{{ it.label }}</a>
+            {% else %}{{ it.label }}{% endif %}
+            {% if it.extra %}<span class="text-secondary small ms-1">{{ it.extra }}</span>{% endif %}
+          </td>
+          <td><span class="text-secondary small">{{ it.model_label }}</span></td>
+          <td class="text-end">{{ '{:,}'.format(it.tokens) }}</td>
+          <td class="text-end pe-3">${{ '%.4f'|format(it.cost) }}</td>
+        </tr>
+        {% endfor %}
+        {% if not items %}
+        <tr><td colspan="6" class="text-center text-secondary py-5">No AI activity in this period.</td></tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if series.days|length > 1 %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script id="series" type="application/json">{{ series | tojson }}</script>
+<script>
+(function () {
+  var s = JSON.parse(document.getElementById('series').textContent);
+  var labels = s.days.map(function (d) {
+    var dt = new Date(d + 'T00:00:00Z');
+    return dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  });
+  Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+  new Chart(document.getElementById('chart'), {
+    data: {
+      labels: labels,
+      datasets: [
+        { type: 'bar', label: 'Resumes', data: s.resumes,
+          backgroundColor: 'rgba(13,110,253,.30)', borderColor: 'rgba(13,110,253,.85)',
+          borderWidth: 1, borderRadius: 5, maxBarThickness: 34, yAxisID: 'y', order: 2 },
+        { type: 'line', label: 'Est. cost ($)', data: s.cost,
+          borderColor: '#198754', backgroundColor: '#198754', borderWidth: 2,
+          tension: .35, pointRadius: 2.5, pointHoverRadius: 5, yAxisID: 'y1', order: 1 }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { position: 'top', align: 'end', labels: { boxWidth: 10, usePointStyle: true, pointStyle: 'circle' } } },
+      scales: {
+        x: { grid: { display: false } },
+        y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: 'rgba(0,0,0,.05)' } },
+        y1: { beginAtZero: true, position: 'right', grid: { drawOnChartArea: false },
+              ticks: { callback: function (v) { return '$' + v; } } }
+      }
+    }
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,559 @@
+{% extends "base.html" %}
+{% block title %}Tailor a resume · {{ app_name }}{% endblock %}
+
+{% macro tpl_select(selected) %}
+<select class="form-select form-select-sm" name="template_id">
+  <option value="" {% if not selected %}selected{% endif %}>Built-in default layout</option>
+  {% for tpl in templates %}
+  <option value="{{ tpl.id }}" {% if selected == tpl.id|string %}selected{% endif %}>{{ tpl.name }}</option>
+  {% endfor %}
+</select>
+{% endmacro %}
+
+{% macro source_block(idx, source, selected, mode='text', pname='', psave='') %}
+<div class="source-block source-tile mb-3">
+  <div class="d-flex justify-content-between align-items-center mb-2">
+    <span class="source-chip source-title">Source {{ idx }}</span>
+    <button type="button" class="btn btn-sm btn-link link-secondary text-decoration-none remove-source px-1" title="Remove this source">✕ Remove</button>
+  </div>
+
+  <div class="row g-2">
+    {% if profiles %}
+    <div class="col-sm-6">
+      <label class="form-label small text-secondary mb-1">Source input</label>
+      <select class="form-select form-select-sm src-mode">
+        <option value="text" {% if mode == 'text' %}selected{% endif %}>Paste resume text</option>
+        {% for pf in profiles %}
+        <option value="profile:{{ pf.id }}" {% if mode == 'profile:' ~ pf.id %}selected{% endif %}>Profile: {{ pf.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-sm-6">
+    {% else %}
+    <div class="col-sm-12">
+    {% endif %}
+      <label class="form-label small text-secondary mb-1">Resume style</label>
+      {{ tpl_select(selected) }}
+    </div>
+  </div>
+
+  {# Always-present, index-aligned fields so multi-source arrays line up. #}
+  <input type="hidden" name="profile_id" class="h-profile" value="{% if mode.startswith('profile:') %}{{ mode.split(':')[1] }}{% endif %}">
+  <input type="hidden" name="save_profile" class="h-save" value="{{ '1' if psave else '0' }}">
+
+  <div class="paste-wrap mt-2" {% if mode != 'text' %}style="display:none"{% endif %}>
+    <textarea class="form-control source-text" name="source_resume" rows="11"
+      placeholder="Paste this person's resume as plain text…">{{ source }}</textarea>
+    <div class="d-flex align-items-center gap-2 mt-2 flex-wrap">
+      <label class="form-check-label small text-secondary">
+        <input class="form-check-input save-profile" type="checkbox" {% if psave %}checked{% endif %}>
+        Save as a reusable profile
+      </label>
+      <input type="text" name="profile_name" class="form-control form-control-sm prof-name"
+             style="max-width:220px" placeholder="Profile name (optional)" value="{{ pname }}">
+    </div>
+  </div>
+</div>
+{% endmacro %}
+
+{% block content %}
+<style>
+  .step-badge {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 22px; height: 22px; border-radius: 50%;
+    background: rgba(var(--bs-primary-rgb), .12); color: var(--bs-primary);
+    font-size: .8rem; font-weight: 700; flex: none;
+  }
+  .pane-head { display: flex; align-items: center; gap: .5rem; margin-bottom: .35rem; }
+  .pane-head .pane-title { font-weight: 600; }
+  .pane-head .pane-sub { color: #6c757d; font-size: .8rem; }
+  .source-tile {
+    background: #f8f9fb; border: 1px solid #e9ecf2; border-radius: .6rem; padding: .9rem;
+    transition: border-color .15s ease;
+  }
+  .source-tile:focus-within { border-color: rgba(var(--bs-primary-rgb), .45); background: #fff; }
+  .source-chip {
+    display: inline-block; padding: .1rem .6rem; border-radius: 999px;
+    background: rgba(var(--bs-primary-rgb), .1); color: var(--bs-primary);
+    font-size: .78rem; font-weight: 600;
+  }
+  .add-source-btn {
+    width: 100%; border: 1.5px dashed #ced4da; border-radius: .6rem;
+    background: transparent; color: #6c757d; padding: .55rem; font-size: .9rem;
+    transition: all .15s ease;
+  }
+  .add-source-btn:hover { border-color: var(--bs-primary); color: var(--bs-primary); background: rgba(var(--bs-primary-rgb), .04); }
+  .split-right { border-left: 1px solid #eceff3; }
+  @media (max-width: 991.98px) { .split-right { border-left: 0; border-top: 1px solid #eceff3; padding-top: 1rem; margin-top: .5rem; } }
+  #jd { resize: vertical; }
+  .char-hint { font-size: .75rem; color: #adb5bd; text-align: right; margin-top: .25rem; }
+  .adv-toggle { color: #6c757d; text-decoration: none; font-size: .875rem; }
+  .adv-toggle:hover { color: var(--bs-primary); }
+  .gen-footer { background: #fbfcfd; border-top: 1px solid #eef1f4; border-radius: 0 0 .5rem .5rem; }
+</style>
+
+<div class="mb-3">
+  <h1 class="h3 mb-0">Tailor a resume</h1>
+  <div class="text-secondary small">One job description, one or more sources, each source is tailored independently.</div>
+</div>
+
+<div id="generr"></div>
+{% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+{% if not available %}
+<div class="alert alert-danger">No API key configured. Set the provider's API key in <code>.env</code> and restart.</div>
+{% endif %}
+
+<form method="post" action="/resumes" id="genform">
+  <div class="card shadow-sm">
+    <div class="card-body pb-3">
+      <div class="row g-4">
+        <div class="col-lg-6">
+          <div class="pane-head">
+            <span class="step-badge">1</span>
+            <span class="pane-title">Candidate</span>
+            <span class="pane-sub">pick a profile or paste a resume</span>
+          </div>
+          <div id="sources">
+            {% for s in sources %}{{ source_block(loop.index, s.source, s.template_id, s.get('mode', 'text'), s.get('name', ''), s.get('save', '')) }}{% endfor %}
+          </div>
+          <button type="button" id="add-source" class="add-source-btn">＋ Add another source</button>
+        </div>
+
+        <div class="col-lg-6 split-right">
+          <div class="pane-head">
+            <span class="step-badge">2</span>
+            <span class="pane-title">Target job</span>
+            <span class="pane-sub">shared by all sources</span>
+          </div>
+          <textarea class="form-control" id="jd" name="jd" rows="19" placeholder="Paste the target job description…">{{ jd or '' }}</textarea>
+          <div class="char-hint" id="jdcount"></div>
+        </div>
+      </div>
+
+      <div class="collapse mt-2" id="advopts">
+        <div class="border rounded p-3 bg-body-tertiary">
+          <div class="row g-3">
+            <div class="col-lg-6">
+              <label class="form-label small text-secondary mb-1" for="extra">Additional instructions <span class="text-body-tertiary">(optional)</span></label>
+              <textarea class="form-control" id="extra" name="extra" rows="2"
+                placeholder="e.g. Emphasize leadership; keep it to 2 pages; highlight fintech experience.">{{ extra or '' }}</textarea>
+            </div>
+            <div class="col-lg-6">
+              <label class="form-label small text-secondary mb-1" for="model">Model</label>
+              <select class="form-select" name="model" id="model">
+                {% for opt in llm_options %}
+                <option value="{{ opt.key }}" {% if model_selected == opt.key %}selected{% endif %}>{{ opt.label }} · ${{ '%.2f'|format(opt.price_in) }} in / ${{ '%.2f'|format(opt.price_out) }} out per 1M</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="gen-footer px-3 py-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
+      <div class="d-flex align-items-center gap-3 flex-wrap">
+        <a class="adv-toggle" data-bs-toggle="collapse" href="#advopts" role="button"
+           aria-expanded="false" aria-controls="advopts">⚙ Advanced options: instructions &amp; model</a>
+        <div class="form-check form-switch mb-0" title="Beta: keeps your chosen template/format, shrinks the font and spacing to guarantee exactly one page. Every role keeps at least 3-4 bullets; content is only trimmed as a last resort.">
+          <input class="form-check-input" type="checkbox" role="switch" name="one_page" id="one_page" value="1">
+          <label class="form-check-label small" for="one_page">One page <span class="text-body-tertiary">(beta)</span></label>
+        </div>
+      </div>
+      <div class="d-flex align-items-center gap-3">
+        <span class="text-secondary small" id="genhint">~30-45 seconds per source</span>
+        <button class="btn btn-primary px-4" type="submit" id="genbtn" {% if not available %}disabled{% endif %}>Generate</button>
+      </div>
+    </div>
+  </div>
+</form>
+
+<template id="source-tpl">{{ source_block('N', '', '') }}</template>
+
+<div class="overlay" id="overlay">
+  <div class="card shadow" style="width:360px">
+    <div class="card-body text-center">
+      <div class="spinner-border text-primary mb-2"></div>
+      <h2 class="h5 mb-1">Generating</h2>
+      <div class="text-secondary small" id="genstatus">Starting…</div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="precheckModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Before you generate</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body" id="precheckBody"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-primary" id="precheckProceed">Generate anyway</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script id="profileTemplates" type="application/json">{{ profile_templates | tojson }}</script>
+<script>
+(function () {
+  var form = document.getElementById('genform');
+  var overlay = document.getElementById('overlay');
+  var errBox = document.getElementById('generr');
+  var sources = document.getElementById('sources');
+  var statusEl = document.getElementById('genstatus');
+  var LS_KEY = 'resume_tailor_sources';
+  var PRECHECK_ENABLED = {{ 'true' if precheck_enabled else 'false' }};
+  // profile_id (string) -> template_id (string) this profile was last tailored
+  // with — picking a profile auto-selects that template. Best-effort: if a
+  // profile has never been used, nothing changes.
+  var PROFILE_TEMPLATES = JSON.parse(document.getElementById('profileTemplates').textContent || '{}');
+
+  function firstSrc() { return sources.querySelector('.source-text'); }
+  function setStatus(t) { statusEl.textContent = t; }
+
+  function renumber() {
+    var blocks = sources.querySelectorAll('.source-block');
+    blocks.forEach(function (b, i) {
+      var t = b.querySelector('.source-title'); if (t) t.textContent = 'Source ' + (i + 1);
+      var rm = b.querySelector('.remove-source'); if (rm) rm.style.display = blocks.length > 1 ? '' : 'none';
+    });
+  }
+
+  // Sync a block's hidden fields (profile_id, save_profile) and paste/profile
+  // visibility from its mode selector + save checkbox.
+  function applyMode(block) {
+    var sel = block.querySelector('.src-mode');
+    var pasteWrap = block.querySelector('.paste-wrap');
+    var hp = block.querySelector('.h-profile');
+    var hs = block.querySelector('.h-save');
+    var save = block.querySelector('.save-profile');
+    var mode = sel ? sel.value : 'text';
+    if (mode.indexOf('profile:') === 0) {
+      if (pasteWrap) pasteWrap.style.display = 'none';
+      if (hp) hp.value = mode.split(':')[1];
+      if (hs) hs.value = '0';
+    } else {
+      if (pasteWrap) pasteWrap.style.display = '';
+      if (hp) hp.value = '';
+      if (hs) hs.value = (save && save.checked) ? '1' : '0';
+    }
+  }
+
+  function setBlock(block, data) {
+    var txt = block.querySelector('.source-text'); if (txt) txt.value = data.text || '';
+    var sel = block.querySelector('select[name="template_id"]');
+    if (sel && data.tpl != null) sel.value = data.tpl;
+    var mode = block.querySelector('.src-mode'); if (mode && data.mode) mode.value = data.mode;
+    var name = block.querySelector('.prof-name'); if (name && data.name != null) name.value = data.name;
+    // "Save as profile" is a per-generation choice — never restored/defaulted on.
+    var save = block.querySelector('.save-profile'); if (save) save.checked = false;
+    applyMode(block);
+  }
+  function addBlock(data) {
+    var tpl = document.getElementById('source-tpl');
+    sources.appendChild(tpl.content.cloneNode(true));
+    var blocks = sources.querySelectorAll('.source-block');
+    var b = blocks[blocks.length - 1];
+    if (data) setBlock(b, data);
+    renumber();
+    return b;
+  }
+
+  // Persist ALL sources (text + chosen template) so added ones survive reloads.
+  function save() {
+    var arr = Array.prototype.map.call(sources.querySelectorAll('.source-block'), function (b) {
+      var sel = b.querySelector('select[name="template_id"]');
+      var mode = b.querySelector('.src-mode');
+      var name = b.querySelector('.prof-name');
+      return {
+        text: b.querySelector('.source-text').value,
+        tpl: sel ? sel.value : '',
+        mode: mode ? mode.value : 'text',
+        name: name ? name.value : '',
+        // Note: the "save as profile" checkbox is intentionally NOT persisted.
+      };
+    });
+    try { localStorage.setItem(LS_KEY, JSON.stringify(arr)); } catch (e) {}
+  }
+  function restore() {
+    var blocks = sources.querySelectorAll('.source-block');
+    // Only restore on a fresh form (single empty block), never over a server re-render.
+    if (blocks.length !== 1 || firstSrc().value.trim() !== '') { renumber(); return; }
+    var arr;
+    try { arr = JSON.parse(localStorage.getItem(LS_KEY) || 'null'); } catch (e) { arr = null; }
+    if (!arr || !arr.length) {
+      try { var old = localStorage.getItem('resume_tailor_source'); if (old) firstSrc().value = old; } catch (e) {}
+      renumber(); return;
+    }
+    setBlock(blocks[0], arr[0]);
+    for (var i = 1; i < arr.length; i++) addBlock(arr[i]);
+    renumber();
+  }
+  restore();
+
+  document.getElementById('add-source').addEventListener('click', function () {
+    var b = addBlock();
+    b.querySelector('.source-text').focus();
+    save();
+  });
+  sources.addEventListener('click', function (e) {
+    var rm = e.target.closest('.remove-source'); if (!rm) return;
+    if (sources.querySelectorAll('.source-block').length > 1) { rm.closest('.source-block').remove(); renumber(); save(); }
+  });
+  sources.addEventListener('input', function (e) {
+    if (e.target.classList.contains('source-text') || e.target.classList.contains('prof-name')) save();
+  });
+  sources.addEventListener('change', function (e) {
+    if (e.target.classList.contains('src-mode') || e.target.classList.contains('save-profile')) {
+      var block = e.target.closest('.source-block');
+      applyMode(block);
+      // Only on an actual profile pick (not restore/paste mode) — auto-select
+      // the template that profile was last tailored with, if any.
+      if (e.target.classList.contains('src-mode') && e.target.value.indexOf('profile:') === 0) {
+        var pid = e.target.value.split(':')[1];
+        var tid = PROFILE_TEMPLATES[pid];
+        var tplSel = block.querySelector('select[name="template_id"]');
+        if (tplSel && tid !== undefined) tplSel.value = String(tid);
+      }
+    }
+    save();
+  });
+
+  function showError(msg) {
+    overlay.classList.remove('show');
+    errBox.innerHTML = '<div class="alert alert-danger"></div>';
+    errBox.firstChild.textContent = msg;
+    window.scrollTo(0, 0);
+    var b = document.getElementById('genbtn'); b.disabled = false; b.textContent = 'Generate';
+  }
+
+  function showOverlay(msg) {
+    errBox.innerHTML = '';
+    document.getElementById('genbtn').disabled = true;
+    overlay.classList.add('show');
+    setStatus(msg || 'Starting…');
+  }
+  function hideOverlay() { overlay.classList.remove('show'); }
+
+  // Assumes the loading overlay is already visible (submit shows it first, with
+  // the precheck as its opening stage).
+  async function runGeneration() {
+    setStatus('Analyzing inputs…');
+    try {
+      var resp = await fetch('/resumes/stream', { method: 'POST', body: new FormData(form) });
+      if (!resp.ok || !resp.body) { showError('Generation request failed (' + resp.status + ').'); return; }
+      var reader = resp.body.getReader();
+      var dec = new TextDecoder();
+      var buf = '';
+      while (true) {
+        var chunk = await reader.read();
+        if (chunk.done) break;
+        buf += dec.decode(chunk.value, { stream: true });
+        var nl;
+        while ((nl = buf.indexOf('\n')) >= 0) {
+          var raw = buf.slice(0, nl).trim();
+          buf = buf.slice(nl + 1);
+          if (!raw) continue;
+          var msg = JSON.parse(raw);
+          if (msg.stage === 'status') setStatus(msg.step);
+          else if (msg.stage === 'done') { await offerNewProfiles(msg.new_people || []); window.location = msg.url; return; }
+          else if (msg.stage === 'error') { showError(msg.message); return; }
+        }
+      }
+      showError('Generation ended unexpectedly. Please try again.');
+    } catch (err) {
+      showError('Network error during generation. Please try again.');
+    }
+  }
+
+  // After generation: for each newly-seen person (pasted text, no profile yet),
+  // offer to create a reusable profile; on yes, create it and point that source
+  // slot at the new profile so it's auto-selected next time.
+  async function offerNewProfiles(people) {
+    if (!people.length) return;
+    hideOverlay();
+    for (var i = 0; i < people.length; i++) {
+      var p = people[i];
+      var ok = await appConfirm(
+        '“' + p.name + '” looks like a new person. Create a reusable profile so you can pick them from the list next time?',
+        { title: 'Save as profile?', okText: 'Create profile', okClass: 'btn-primary' });
+      if (!ok) continue;
+      showOverlay('Creating profile for ' + p.name + '…');
+      try {
+        var resp = await fetch('/profiles/from-resume/' + p.resume_id, { method: 'POST' });
+        var d = await resp.json();
+        if (resp.ok && d.id) {
+          // Auto-select this profile for the same source slot on the next visit.
+          try {
+            var arr = JSON.parse(localStorage.getItem(LS_KEY) || '[]');
+            if (arr[p.index]) { arr[p.index].mode = 'profile:' + d.id; arr[p.index].text = ''; }
+            localStorage.setItem(LS_KEY, JSON.stringify(arr));
+          } catch (e) {}
+        }
+      } catch (e) {}
+      hideOverlay();
+    }
+  }
+
+  // Zero-token pre-generation checks (duplicate company, language, region).
+  // Instantiate the modal lazily — this script runs before Bootstrap's JS loads
+  // (block content precedes the bundle in base.html), so calling
+  // `new bootstrap.Modal` at load time would throw and abort everything.
+  var _precheckModal = null;
+  function precheckModalObj() {
+    if (!_precheckModal) _precheckModal = new bootstrap.Modal(document.getElementById('precheckModal'));
+    return _precheckModal;
+  }
+  var precheckBody = document.getElementById('precheckBody');
+
+  function section(title, cls) {
+    var d = document.createElement('div');
+    d.className = 'alert ' + cls + ' mb-2';
+    var h = document.createElement('div');
+    h.className = 'fw-semibold mb-1';
+    h.textContent = title;
+    d.appendChild(h);
+    return d;
+  }
+  function bullet(parent, strongText, restText) {
+    var p = document.createElement('div');
+    p.className = 'small';
+    if (strongText) { var s = document.createElement('strong'); s.textContent = strongText + ' '; p.appendChild(s); }
+    if (restText) p.appendChild(document.createTextNode(restText));
+    parent.appendChild(p);
+  }
+
+  function renderPrecheck(d) {
+    precheckBody.innerHTML = '';
+    if (d.duplicates && d.duplicates.length) {
+      var sec = section('You have applied here before', 'alert-warning');
+      d.duplicates.forEach(function (x) {
+        var times = x.count > 1 ? (x.count + ' times') : 'once';
+        var who = x.profile ? ' as ' + x.profile : '';
+        bullet(sec, x.name, 'applied ' + times + who + (x.date ? ', last on ' + x.date : '') + '.');
+      });
+      precheckBody.appendChild(sec);
+    }
+    if (d.languages && d.languages.length) {
+      var sl = section('Spoken-language requirement', 'alert-info');
+      d.languages.forEach(function (x) { bullet(sl, x.term + ':', x.text); });
+      precheckBody.appendChild(sl);
+    }
+    if (d.locations && d.locations.length) {
+      var lo = section('Location / work-authorization requirement', 'alert-info');
+      d.locations.forEach(function (x) { bullet(lo, null, x.text); });
+      precheckBody.appendChild(lo);
+    }
+    if (d.work_models && d.work_models.length) {
+      var wm = section('Work model / travel', 'alert-info');
+      d.work_models.forEach(function (x) { bullet(wm, x.model + ':', x.text); });
+      precheckBody.appendChild(wm);
+    }
+  }
+
+  async function preflight() {
+    var fd = new FormData();
+    fd.append('jd', document.getElementById('jd').value);
+    // Scope duplicate-company history to whichever profile(s) are selected
+    // right now — different profiles are different candidates.
+    document.querySelectorAll('.h-profile').forEach(function (inp) {
+      if (inp.value) fd.append('profile_id', inp.value);
+    });
+    try {
+      var pr = await fetch('/resumes/precheck', { method: 'POST', body: fd });
+      if (!pr.ok) return null;
+      return await pr.json();
+    } catch (e) { return null; }
+  }
+
+  document.getElementById('precheckProceed').addEventListener('click', function () {
+    precheckModalObj().hide();
+    showOverlay('Tailoring your resume…');
+    runGeneration();
+  });
+
+  // If the review modal is dismissed (Cancel / backdrop / ✕) without proceeding,
+  // put the form back so the user can edit and try again.
+  document.getElementById('precheckModal').addEventListener('hidden.bs.modal', function () {
+    if (!overlay.classList.contains('show')) {
+      var b = document.getElementById('genbtn'); b.disabled = false;
+    }
+  });
+
+  form.addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var blocks = sources.querySelectorAll('.source-block');
+    // Make sure every block's hidden fields reflect its current mode/checkbox.
+    Array.prototype.forEach.call(blocks, applyMode);
+    // A block counts if it uses a profile OR has pasted text.
+    var anyFilled = Array.prototype.some.call(blocks, function (b) {
+      var mode = b.querySelector('.src-mode');
+      if (mode && mode.value.indexOf('profile:') === 0) return true;
+      var t = b.querySelector('.source-text');
+      return t && t.value.trim() !== '';
+    });
+    if (!anyFilled) { showError('Add at least one source, paste a resume or pick a profile.'); return; }
+    // Pasted text must look like a real resume (not "---" or a couple of words).
+    function looksLikeResume(t) {
+      t = (t || '').trim();
+      return t.length >= 80 && (t.match(/[A-Za-z]{2,}/g) || []).length >= 12;
+    }
+    var badIdx = -1;
+    Array.prototype.forEach.call(blocks, function (b, i) {
+      if (badIdx >= 0) return;
+      var mode = b.querySelector('.src-mode');
+      if (mode && mode.value.indexOf('profile:') === 0) return;
+      var t = b.querySelector('.source-text');
+      var v = t ? t.value.trim() : '';
+      if (v && !looksLikeResume(v)) badIdx = i;
+    });
+    if (badIdx >= 0) {
+      showError('Source ' + (badIdx + 1) + ": that doesn't look like resume text, paste the actual resume (name, experience, etc.).");
+      return;
+    }
+    if (!document.getElementById('jd').value.trim()) { showError('Please paste the job description.'); return; }
+
+    // If any source is marked "save as profile", confirm first — declining just
+    // skips profile creation and still generates.
+    var savingBlocks = Array.prototype.filter.call(blocks, function (b) {
+      var sp = b.querySelector('.save-profile');
+      return sp && sp.checked;
+    });
+    if (savingBlocks.length) {
+      var ok = await appConfirm(
+        'Save ' + (savingBlocks.length > 1 ? 'these resumes' : 'this resume') + ' as a reusable profile for next time?',
+        { title: 'Create profile?', okText: 'Save profile', okClass: 'btn-primary' });
+      if (!ok) {
+        savingBlocks.forEach(function (b) {
+          var sp = b.querySelector('.save-profile'); if (sp) sp.checked = false;
+          applyMode(b);
+        });
+      }
+    }
+
+    // Pre-generation checks can be turned off in Settings.
+    if (!PRECHECK_ENABLED) { showOverlay('Analyzing inputs…'); runGeneration(); return; }
+
+    // Show the loader immediately; the precheck is its first stage.
+    showOverlay('Checking the job posting…');
+    var d = await preflight();
+    var has = d && ((d.duplicates && d.duplicates.length) || (d.languages && d.languages.length) || (d.locations && d.locations.length) || (d.work_models && d.work_models.length));
+    if (has) { hideOverlay(); renderPrecheck(d); precheckModalObj().show(); }
+    else { runGeneration(); }
+  });
+
+  // Live character count under the JD pane.
+  var jd = document.getElementById('jd');
+  var jdcount = document.getElementById('jdcount');
+  function updCount() {
+    if (!jdcount) return;
+    var n = jd.value.length;
+    jdcount.textContent = n ? n.toLocaleString() + ' characters' : '';
+  }
+  if (jd) { jd.addEventListener('input', updCount); updCount(); }
+})();
+</script>
+{% endblock %}

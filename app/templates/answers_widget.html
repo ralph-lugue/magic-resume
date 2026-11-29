@@ -1,0 +1,88 @@
+{# "Answer questions" modal. Requires `answer_targets`: a list of resumes
+   (each with .id and .title) to answer for. The trigger button lives in the
+   including page's own button row (data-bs-target="#answersModal"). #}
+
+<div class="modal fade" id="answersModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Answer application questions</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="text-secondary small mb-2">
+          Paste the position's questions (one per line, or numbered). Answers use the JD and
+          resume, short and natural, no dashes or bullet points. Uses the low-cost model.
+          {% if answer_targets|length > 1 %}Answers are generated for each of the {{ answer_targets|length }} people.{% endif %}
+        </p>
+        <textarea class="form-control" id="ansQuestions" rows="5"
+          placeholder="Why are you interested in this role?&#10;Describe your experience with distributed systems.&#10;Are you authorized to work in this location?"></textarea>
+        <div class="mt-2 d-flex align-items-center gap-2">
+          <button class="btn btn-primary" id="ansGenerate" type="button">Generate answers</button>
+          <span class="text-secondary small" id="ansStatus"></span>
+        </div>
+        <div id="ansResults" class="mt-3"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script id="ansTargets" type="application/json">[
+{% for t in answer_targets %}{"id": {{ t.id }}, "name": {{ t.title|tojson }}}{% if not loop.last %},{% endif %}
+{% endfor %}]</script>
+
+<script>
+(function () {
+  var targets = JSON.parse(document.getElementById('ansTargets').textContent || '[]');
+  var btn = document.getElementById('ansGenerate');
+  var statusEl = document.getElementById('ansStatus');
+  var results = document.getElementById('ansResults');
+  if (!btn) return;
+
+  function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : s; return d.innerHTML; }
+
+  function render(data) {
+    var multi = data.results.length > 1;
+    var html = '';
+    data.results.forEach(function (res) {
+      if (multi) html += '<h6 class="mt-3 mb-2">' + esc(res.name) + '</h6>';
+      (res.answers || []).forEach(function (qa, i) {
+        var id = 'ans_' + res.resume_id + '_' + i;
+        html += '<div class="tile mb-2">'
+          + '<div class="small fw-semibold mb-2">' + esc(qa.question) + '</div>'
+          + '<textarea class="form-control mb-2" id="' + id + '" rows="3">' + esc(qa.answer) + '</textarea>'
+          + '<div class="text-end"><button type="button" class="btn btn-outline-secondary btn-sm copy-ans" data-t="' + id + '">Copy</button></div>'
+          + '</div>';
+      });
+    });
+    results.innerHTML = html || '<div class="text-secondary">No answers returned.</div>';
+  }
+
+  btn.addEventListener('click', async function () {
+    var q = document.getElementById('ansQuestions').value.trim();
+    if (!q) { statusEl.textContent = 'Paste at least one question.'; return; }
+    btn.disabled = true; statusEl.textContent = 'Generating…'; results.innerHTML = '';
+    try {
+      var body = new URLSearchParams();
+      body.set('questions', q);
+      body.set('ids', targets.map(function (t) { return t.id; }).join(','));
+      var resp = await fetch('/resumes/answers', { method: 'POST', body: body });
+      var data = await resp.json();
+      if (!resp.ok) { statusEl.textContent = data.error || ('Failed (' + resp.status + ').'); return; }
+      render(data);
+      var toks = (data.input_tokens || 0) + (data.output_tokens || 0);
+      statusEl.textContent = '$' + Number(data.cost || 0).toFixed(4) + ' · ' + toks.toLocaleString() + ' tokens';
+    } catch (e) {
+      statusEl.textContent = 'Network error. Please try again.';
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  results.addEventListener('click', function (e) {
+    var c = e.target.closest('.copy-ans'); if (!c) return;
+    var ta = document.getElementById(c.dataset.t);
+    if (ta) { navigator.clipboard.writeText(ta.value); c.textContent = 'Copied'; setTimeout(function () { c.textContent = 'Copy'; }, 1200); }
+  });
+})();
+</script>

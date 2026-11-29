@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}Profiles · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="mb-3">
+  <h1 class="h3 mb-0">Profiles</h1>
+  <div class="text-secondary small">Your real resume, saved once as structured data, pick it when tailoring instead of pasting the text again.</div>
+</div>
+
+{% if not available %}
+<div class="alert alert-danger">No API key configured, set the provider's API key to create profiles.</div>
+{% endif %}
+{% if request.query_params.get('error') == 'invalid' %}
+<div class="alert alert-danger">That doesn't look like resume text, paste the actual resume (name, experience, etc.), not placeholders or a link.</div>
+{% endif %}
+
+<form method="post" action="/profiles" id="newprofile">
+  <div class="card shadow-sm mb-4">
+    <div class="card-body pb-3">
+      <div class="pane-head">
+        <span class="step-badge">＋</span>
+        <span class="pane-title">New profile</span>
+        <span class="pane-sub">paste a resume once, reuse it forever</span>
+      </div>
+      <div class="row g-3">
+        <div class="col-md-4">
+          <label class="form-label small text-secondary mb-1">Name <span class="text-body-tertiary">(optional)</span></label>
+          <input type="text" name="name" class="form-control" placeholder="e.g. Jane, Backend">
+        </div>
+        <div class="col-md-8">
+          <label class="form-label small text-secondary mb-1">Resume text</label>
+          <textarea class="form-control" name="source_resume" rows="5" required
+            placeholder="Paste the full resume as plain text…"></textarea>
+        </div>
+      </div>
+    </div>
+    <div class="card-footer-bar">
+      <span class="text-secondary small" id="createhint">The AI extracts the fields, you can edit them after.</span>
+      <button class="btn btn-primary px-4" type="submit" id="createbtn" {% if not available %}disabled{% endif %}>
+        Create profile
+      </button>
+    </div>
+  </div>
+</form>
+
+<div class="card shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead>
+        <tr>
+          <th class="ps-3">Name</th><th>Title</th><th>Experience</th><th>Created</th><th class="text-end pe-3"></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+        <tr>
+          <td class="ps-3"><a href="/profiles/{{ row.p.id }}" class="fw-semibold text-decoration-none link-body-emphasis">{{ row.p.name }}</a></td>
+          <td class="text-secondary">{{ row.data.title or 'Untitled' }}</td>
+          <td><span class="chip chip-muted">{{ row.data.experience|length }} companies</span></td>
+          <td class="text-secondary small">{{ row.p.created_at.strftime('%b %d, %Y') }}</td>
+          <td class="text-end pe-3">
+            <div class="d-flex justify-content-end gap-2">
+              <a class="btn btn-outline-secondary btn-sm" href="/profiles/{{ row.p.id }}">✎ Edit</a>
+              <button class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#rn{{ row.p.id }}">Rename</button>
+              <form method="post" action="/profiles/{{ row.p.id }}/delete" class="m-0"
+                    data-confirm="Delete this profile? This cannot be undone." data-confirm-title="Delete profile">
+                <button class="btn btn-outline-danger btn-sm" type="submit" title="Delete">✕</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+        {% if not rows %}
+        <tr><td colspan="5" class="text-center text-secondary py-5">No profiles yet. Create one above, or tick “Save as profile” when tailoring.</td></tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% for row in rows %}
+<div class="modal fade" id="rn{{ row.p.id }}" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <form class="modal-content" method="post" action="/profiles/{{ row.p.id }}/rename">
+      <div class="modal-header">
+        <h5 class="modal-title">Rename profile</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <input type="text" name="name" class="form-control" value="{{ row.p.name }}" required>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endfor %}
+
+<script>
+(function () {
+  var f = document.getElementById('newprofile');
+  if (!f) return;
+  f.addEventListener('submit', function (e) {
+    var t = (f.querySelector('[name="source_resume"]').value || '').trim();
+    if (t.length < 80 || (t.match(/[A-Za-z]{2,}/g) || []).length < 12) {
+      e.preventDefault();
+      appConfirm("That doesn't look like resume text, paste the actual resume (name, experience, etc.), not placeholders or a link.",
+                 { title: 'Invalid resume text', okText: 'OK', okClass: 'btn-primary' });
+      return;
+    }
+    var b = document.getElementById('createbtn');
+    b.disabled = true; b.textContent = 'Creating…';
+    document.getElementById('createhint').textContent = 'Classifying the resume…';
+  });
+})();
+</script>
+{% endblock %}

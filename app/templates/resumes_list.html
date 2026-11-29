@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}History · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
+  <div>
+    <h1 class="h3 mb-0">History</h1>
+    <div class="text-secondary small">Your tailored resumes{% if total is defined %} · <span id="hist-total">{{ total }}</span> total{% endif %}</div>
+  </div>
+  <a class="btn btn-primary" href="/resumes/new">+ Tailor a resume</a>
+</div>
+
+<form method="get" action="/resumes" class="d-flex flex-wrap align-items-center gap-2 my-3" onsubmit="return false">
+  <input type="text" id="histq" name="q" value="{{ q or '' }}" autocomplete="off"
+         class="form-control" style="max-width:360px"
+         placeholder="Search company, title, or job description…">
+  <div class="input-group" style="width:auto">
+    <span class="input-group-text bg-white text-secondary">On</span>
+    <input type="date" id="histdate" name="date" value="{{ date or '' }}" class="form-control">
+  </div>
+  {% if q or date %}<a class="btn btn-outline-secondary btn-sm" href="/resumes">Clear</a>{% endif %}
+  <span class="text-secondary small d-none" id="histspin">searching…</span>
+</form>
+
+<div id="results">
+  {% include "resumes_results.html" %}
+</div>
+
+<script>
+(function () {
+  var input = document.getElementById('histq');
+  var dateEl = document.getElementById('histdate');
+  var results = document.getElementById('results');
+  var spin = document.getElementById('histspin');
+  if (!input || !results) return;
+
+  function fetchInto(url, displayUrl) {
+    if (spin) spin.classList.remove('d-none');
+    var u = new URL(url, location.origin);
+    u.searchParams.set('partial', '1');
+    return fetch(u).then(function (r) { return r.text(); }).then(function (html) {
+      results.innerHTML = html;
+      if (displayUrl) history.replaceState(null, '', displayUrl);
+    }).catch(function () {}).finally(function () {
+      if (spin) spin.classList.add('d-none');
+    });
+  }
+
+  function params() {
+    var p = new URLSearchParams();
+    if (input.value.trim()) p.set('q', input.value.trim());
+    if (dateEl && dateEl.value) p.set('date', dateEl.value);
+    return p;
+  }
+  function run() {
+    var p = params();
+    var disp = '/resumes' + (p.toString() ? '?' + p.toString() : '');
+    var pp = new URLSearchParams(p.toString()); pp.set('partial', '1');
+    fetchInto('/resumes?' + pp.toString(), disp);
+  }
+
+  var t;
+  input.addEventListener('input', function () { clearTimeout(t); t = setTimeout(run, 250); });
+  if (dateEl) dateEl.addEventListener('change', run);
+
+  // Pagination links inside the results fragment -> AJAX too (they carry filters).
+  results.addEventListener('click', function (e) {
+    var a = e.target.closest('a[href^="/resumes?"]');
+    if (!a) return;
+    e.preventDefault();
+    fetchInto(a.getAttribute('href'), a.getAttribute('href'));
+  });
+})();
+</script>
+{% endblock %}

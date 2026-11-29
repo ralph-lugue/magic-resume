@@ -1,0 +1,72 @@
+{# "Cover letter" modal, for one resume. Requires `resume` (with .id) and
+   `saved_cover_letter` (existing r.cover_letter text, "" if none generated
+   yet). The trigger button lives in resume_detail.html's own button row
+   (data-bs-target="#coverLetterModal"). #}
+
+<div class="modal fade" id="coverLetterModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Cover letter</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="text-secondary small mb-2">
+          Drafted from this resume and its job description, 3-4 plain paragraphs, no bullet points.
+          Regenerating replaces the saved letter.
+        </p>
+        <div class="d-flex align-items-center gap-2 mb-2">
+          <button class="btn btn-primary" id="clGenerate" type="button">
+            {{ 'Regenerate' if saved_cover_letter else 'Generate cover letter' }}
+          </button>
+          <a class="btn btn-outline-secondary {{ '' if saved_cover_letter else 'disabled' }}" id="clDownload"
+             href="/resumes/{{ resume.id }}/cover-letter/pdf?dl=1" {% if not saved_cover_letter %}tabindex="-1" aria-disabled="true"{% endif %}>
+            ↓ Download PDF
+          </a>
+          <span class="text-secondary small" id="clStatus"></span>
+        </div>
+        <textarea class="form-control" id="clText" rows="12" placeholder="Generated letter will appear here…">{{ saved_cover_letter }}</textarea>
+        <div class="text-end mt-2">
+          <button type="button" class="btn btn-outline-secondary btn-sm" id="clCopy">Copy</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var btn = document.getElementById('clGenerate');
+  var statusEl = document.getElementById('clStatus');
+  var textEl = document.getElementById('clText');
+  var dlBtn = document.getElementById('clDownload');
+  var copyBtn = document.getElementById('clCopy');
+  if (!btn) return;
+
+  btn.addEventListener('click', async function () {
+    btn.disabled = true; statusEl.textContent = 'Generating…';
+    try {
+      var resp = await fetch('/resumes/{{ resume.id }}/cover-letter', { method: 'POST' });
+      var data = await resp.json();
+      if (!resp.ok) { statusEl.textContent = data.error || ('Failed (' + resp.status + ').'); return; }
+      textEl.value = data.letter || '';
+      dlBtn.classList.remove('disabled');
+      dlBtn.removeAttribute('tabindex'); dlBtn.removeAttribute('aria-disabled');
+      btn.textContent = 'Regenerate';
+      var toks = (data.input_tokens || 0) + (data.output_tokens || 0);
+      statusEl.textContent = '$' + Number(data.cost || 0).toFixed(4) + ' · ' + toks.toLocaleString() + ' tokens';
+    } catch (e) {
+      statusEl.textContent = 'Network error. Please try again.';
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  if (copyBtn) copyBtn.addEventListener('click', function () {
+    navigator.clipboard.writeText(textEl.value).then(function () {
+      copyBtn.textContent = 'Copied';
+      setTimeout(function () { copyBtn.textContent = 'Copy'; }, 1200);
+    });
+  });
+})();
+</script>

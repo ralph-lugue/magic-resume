@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% block title %}{{ p.name }} · Profile · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3">
+  <div>
+    <h1 class="h3 mb-0">{{ p.name }}</h1>
+    <div class="text-secondary small">Fix anything the AI got wrong (e.g. email); this is what future tailorings use.</div>
+  </div>
+  <a href="/profiles" class="text-secondary text-decoration-none pt-1">← All profiles</a>
+</div>
+
+{% if request.query_params.get('saved') %}<div class="alert alert-success">Saved.</div>{% endif %}
+{% if request.query_params.get('error') == 'invalid' %}<div class="alert alert-danger">That doesn't look like resume text, paste the actual resume.</div>{% endif %}
+{% if request.query_params.get('error') == 'noapi' %}<div class="alert alert-danger">No API key configured.</div>{% endif %}
+
+<div class="card shadow-sm mb-3">
+  <div class="card-body">
+    <div class="pane-head">
+      <span class="step-badge">↻</span>
+      <span class="pane-title">Update from a new resume</span>
+      <span class="pane-sub">paste updated resume text, the AI re-extracts all fields (replaces the data below, keeps the profile name)</span>
+    </div>
+    <form method="post" action="/profiles/{{ p.id }}/reimport" id="reimportform">
+      <div class="d-flex gap-2 align-items-start">
+        <textarea class="form-control" name="source_resume" rows="3" required
+          placeholder="Paste the new / updated resume text…"></textarea>
+        <button class="btn btn-primary flex-shrink-0" type="submit" id="reimportbtn">Re-extract</button>
+      </div>
+    </form>
+  </div>
+</div>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  var f = document.getElementById('reimportform');
+  if (f) f.addEventListener('submit', function () {
+    var b = document.getElementById('reimportbtn');
+    b.disabled = true; b.textContent = 'Re-extracting…';
+  });
+});
+</script>
+
+<form method="post" action="/profiles/{{ p.id }}">
+  <div class="card shadow-sm mb-3">
+    <div class="card-body">
+      <div class="row g-3">
+        <div class="col-md-4">
+          <label class="form-label">Profile name <span class="text-secondary">(label)</span></label>
+          <input class="form-control" name="profile_label" value="{{ p.name }}">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Full name</label>
+          <input class="form-control" name="name" value="{{ data.name or '' }}">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Current title</label>
+          <input class="form-control" name="title" value="{{ data.title or '' }}">
+        </div>
+      </div>
+      <div class="row g-3 mt-0">
+        <div class="col-md-3"><label class="form-label">Phone</label><input class="form-control" name="contact_phone" value="{{ data.contact.phone or '' }}"></div>
+        <div class="col-md-3"><label class="form-label">Email</label><input class="form-control" name="contact_email" value="{{ data.contact.email or '' }}"></div>
+        <div class="col-md-3"><label class="form-label">Address</label><input class="form-control" name="contact_address" value="{{ data.contact.address or '' }}"></div>
+        <div class="col-md-3"><label class="form-label">LinkedIn</label><input class="form-control" name="contact_linkedin" value="{{ data.contact.linkedin or '' }}"></div>
+      </div>
+
+      <div class="mt-3">
+        <label class="form-label">Summary</label>
+        <textarea class="form-control" name="summary" rows="3">{{ data.summary or '' }}</textarea>
+      </div>
+
+      <div class="pane-head mt-4"><span class="step-badge">S</span><span class="pane-title">Skills</span><span class="pane-sub">one skill per line</span></div>
+      <input type="hidden" name="skills_count" value="{{ data.skills|length }}">
+      {% for g in data.skills %}
+      <div class="row g-2 mb-2">
+        <div class="col-md-3"><input class="form-control" name="skill_{{ loop.index0 }}_group" value="{{ g.group or '' }}" placeholder="Group"></div>
+        <div class="col-md-9"><textarea class="form-control" name="skill_{{ loop.index0 }}_entries" rows="2" placeholder="One skill per line">{{ g.entries | join('\n') }}</textarea></div>
+      </div>
+      {% endfor %}
+
+      <div class="pane-head mt-4"><span class="step-badge">E</span><span class="pane-title">Experience</span><span class="pane-sub">one bullet per line</span></div>
+      <input type="hidden" name="exp_count" value="{{ data.experience|length }}">
+      {% for e in data.experience %}
+      <div class="tile mb-3">
+        <div class="row g-2">
+          <div class="col-md-4"><input class="form-control" name="exp_{{ loop.index0 }}_company" value="{{ e.company or '' }}" placeholder="Company"></div>
+          <div class="col-md-4"><input class="form-control" name="exp_{{ loop.index0 }}_role" value="{{ e.role or '' }}" placeholder="Role"></div>
+          <div class="col-md-4"><input class="form-control" name="exp_{{ loop.index0 }}_location" value="{{ e.location or '' }}" placeholder="Location"></div>
+          <div class="col-md-3"><input class="form-control" name="exp_{{ loop.index0 }}_start" value="{{ e.start or '' }}" placeholder="Start"></div>
+          <div class="col-md-3"><input class="form-control" name="exp_{{ loop.index0 }}_end" value="{{ e.end or '' }}" placeholder="End"></div>
+        </div>
+        <textarea class="form-control mt-2" name="exp_{{ loop.index0 }}_bullets" rows="6" placeholder="One bullet per line">{{ e.bullets | join('\n') }}</textarea>
+      </div>
+      {% endfor %}
+
+      <div class="pane-head mt-4"><span class="step-badge">🎓</span><span class="pane-title">Education</span></div>
+      <input type="hidden" name="edu_count" value="{{ data.education|length }}">
+      {% for ed in data.education %}
+      <div class="row g-2 mb-2">
+        <div class="col-md-4"><input class="form-control" name="edu_{{ loop.index0 }}_school" value="{{ ed.school or '' }}" placeholder="School"></div>
+        <div class="col-md-3"><input class="form-control" name="edu_{{ loop.index0 }}_degree" value="{{ ed.degree or '' }}" placeholder="Degree"></div>
+        <div class="col-md-3"><input class="form-control" name="edu_{{ loop.index0 }}_location" value="{{ ed.location or '' }}" placeholder="Location"></div>
+        <div class="col-md-2"><input class="form-control" name="edu_{{ loop.index0 }}_year" value="{{ ed.year or '' }}" placeholder="Year"></div>
+      </div>
+      {% endfor %}
+
+    </div>
+    <div class="card-footer-bar">
+      <a class="btn btn-outline-secondary" href="/profiles">Cancel</a>
+      <button class="btn btn-primary px-4" type="submit">Save changes</button>
+    </div>
+  </div>
+</form>
+
+<div class="d-flex justify-content-end mt-2">
+  <form method="post" action="/profiles/{{ p.id }}/delete"
+        data-confirm="Delete this profile? This cannot be undone." data-confirm-title="Delete profile">
+    <button class="ghost-link" type="submit">🗑 Delete this profile</button>
+  </form>
+</div>
+{% endblock %}

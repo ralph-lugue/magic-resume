@@ -1,0 +1,42 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { width: 320px; font: 13px -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 0; padding: 14px; color: #1a1a1a; }
+  h1 { font-size: 14px; margin: 0 0 10px; }
+  label { display: block; font-size: 11px; color: #666; margin: 10px 0 3px; }
+  input, select { width: 100%; box-sizing: border-box; padding: 6px 8px; font-size: 13px; border: 1px solid #ccc; border-radius: 5px; }
+  .row { display: flex; gap: 6px; }
+  button { margin-top: 12px; width: 100%; padding: 7px; font-size: 13px; border: none; border-radius: 5px; background: #2563eb; color: #fff; cursor: pointer; }
+  button:disabled { background: #9db8f0; cursor: default; }
+  button.secondary { background: #eee; color: #333; }
+  #status { margin-top: 10px; font-size: 12px; color: #666; white-space: pre-wrap; }
+  #setup, #main { display: none; }
+  .ok { color: #16a34a; }
+  .err { color: #dc2626; }
+</style>
+</head>
+<body>
+  <h1>ResuMatch</h1>
+
+  <div id="setup">
+    <label for="token">API token</label>
+    <input id="token" placeholder="Paste from Settings &rarr; Browser extension">
+    <button id="save">Connect</button>
+    <div id="setupStatus"></div>
+  </div>
+
+  <div id="main">
+    <div id="whoStatus" style="font-size:12px;color:#666;margin-bottom:8px"></div>
+    <label for="profile">Profile</label>
+    <select id="profile"></select>
+    <label for="template">Template</label>
+    <select id="template"></select>
+    <button class="secondary" id="editConn">Change token</button>
+    <div id="status"></div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

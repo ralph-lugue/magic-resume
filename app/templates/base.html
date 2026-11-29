@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ app_name }}{% endblock %}</title>
+  <link rel="icon" href="/static/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/static/favicon-16.png">
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <!-- Zephyr (Bootswatch): modern professional SaaS theme for Bootstrap — drop-in, keeps all components -->
+  <link href="https://cdn.jsdelivr.net/npm/bootswatch@5.3.3/dist/zephyr/bootstrap.min.css" rel="stylesheet">
+  <style>
+    body { background: #f5f6f8; }
+
+    /* Zephyr defines $secondary as WHITE, which makes .text-secondary text and
+       .btn-outline-secondary buttons unreadable (white on white). Restore real
+       grays for those utilities while keeping the rest of the theme. */
+    .text-secondary, .link-secondary { color: #6c757d !important; }
+    .btn-outline-secondary {
+      --bs-btn-color: #495057;
+      --bs-btn-bg: transparent;
+      --bs-btn-border-color: #ced4da;
+      --bs-btn-hover-color: #212529;
+      --bs-btn-hover-bg: #f1f3f5;
+      --bs-btn-hover-border-color: #adb5bd;
+      --bs-btn-active-color: #212529;
+      --bs-btn-active-bg: #e9ecef;
+      --bs-btn-active-border-color: #adb5bd;
+      --bs-btn-disabled-color: #adb5bd;
+      --bs-btn-disabled-border-color: #e0e3e7;
+      --bs-btn-focus-shadow-rgb: 130, 138, 145;
+    }
+    .btn-secondary {
+      --bs-btn-color: #343a40;
+      --bs-btn-border-color: #ced4da;
+      --bs-btn-hover-color: #212529;
+      --bs-btn-hover-border-color: #adb5bd;
+    }
+    .badge.text-bg-secondary { background-color: #6c757d !important; color: #fff !important; }
+    .input-group-text { color: #6c757d; }
+
+    .navbar { box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+    .navbar .nav-link { color: #495057; border-radius: .5rem; padding: .4rem .8rem; margin: 0 .1rem; }
+    .navbar .nav-link:hover { background: #f1f3f5; color: #111; }
+    .navbar .nav-link.active {
+      background: rgba(var(--bs-primary-rgb), .1);
+      color: var(--bs-primary);
+      font-weight: 600;
+    }
+    .navbar-brand { letter-spacing: -.2px; }
+
+    /* Small screens: keep the bar on one row — brand shrinks, the menu scrolls
+       sideways instead of wrapping into a broken two-line bar. */
+    .navbar .container { flex-wrap: nowrap; min-width: 0; }
+    .navbar-nav { min-width: 0; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+    .navbar-nav::-webkit-scrollbar { display: none; }
+    .navbar .nav-link { white-space: nowrap; }
+    @media (max-width: 767.98px) {
+      .navbar-brand { font-size: 1rem; margin-right: .4rem; }
+      .navbar .nav-link { padding: .3rem .5rem; font-size: .9rem; margin: 0; }
+      .navbar .btn-sm { padding: .2rem .5rem; font-size: .8rem; white-space: nowrap; }
+    }
+
+    /* Full-screen loading overlay (used by AJAX generation flows) */
+    .overlay {
+      position: fixed; inset: 0; z-index: 1080; display: none;
+      align-items: center; justify-content: center; background: rgba(20,22,28,.55);
+    }
+    .overlay.show { display: flex; }
+
+    /* Progress checklist */
+    .steps { list-style: none; margin: 1rem 0 0; padding: 0; text-align: left; }
+    .steps li { display: flex; align-items: center; gap: .6rem; padding: .35rem 0; color: #6c757d; }
+    .steps li .dot {
+      width: 16px; height: 16px; border-radius: 50%; flex: none;
+      border: 2px solid #dee2e6; box-sizing: border-box;
+    }
+    .steps li.active { color: #212529; font-weight: 600; }
+    .steps li.active .dot { border-color: var(--bs-primary); border-top-color: transparent; animation: spin .8s linear infinite; }
+    .steps li.done { color: #212529; }
+    .steps li.done .dot { background: #198754; border-color: #198754; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .resume-preview { width: 100%; border: 1px solid #dee2e6; border-radius: .5rem; background: #fff; }
+    .code-area { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+    pre.wrap { white-space: pre-wrap; word-wrap: break-word; }
+
+    /* ---- Shared design language (matches the Tailor page) ---- */
+    .tile {
+      background: #f8f9fb; border: 1px solid #e9ecf2; border-radius: .6rem; padding: 1rem;
+      transition: border-color .15s ease;
+    }
+    .tile:focus-within { border-color: rgba(var(--bs-primary-rgb), .45); background: #fff; }
+    .chip {
+      display: inline-block; padding: .1rem .6rem; border-radius: 999px;
+      background: rgba(var(--bs-primary-rgb), .1); color: var(--bs-primary);
+      font-size: .78rem; font-weight: 600;
+    }
+    .chip-muted { background: #f1f3f5; color: #495057; }
+    .step-badge {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 22px; height: 22px; border-radius: 50%;
+      background: rgba(var(--bs-primary-rgb), .12); color: var(--bs-primary);
+      font-size: .8rem; font-weight: 700; flex: none;
+    }
+    .pane-head { display: flex; align-items: center; gap: .5rem; margin-bottom: .5rem; }
+    .pane-head .pane-title { font-weight: 600; }
+    .pane-head .pane-sub { color: #6c757d; font-size: .8rem; }
+    .card-footer-bar {
+      background: #fbfcfd; border-top: 1px solid #eef1f4;
+      border-radius: 0 0 .5rem .5rem; padding: .9rem 1rem;
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem;
+    }
+    .ghost-link { color: #6c757d; text-decoration: none; font-size: .875rem; background: none; border: 0; padding: .1rem .3rem; }
+    .ghost-link:hover { color: var(--bs-danger); }
+
+    /* Details/summary as tidy collapsible cards */
+    details.card > summary { list-style: none; cursor: pointer; }
+    details.card > summary::-webkit-details-marker { display: none; }
+    details.card > summary .chev { transition: transform .15s ease; display: inline-block; color: #adb5bd; }
+    details.card[open] > summary .chev { transform: rotate(90deg); }
+
+    /* Modals: soft corners + comfortable padding */
+    .modal-content { border: 0; border-radius: .8rem; box-shadow: 0 12px 40px rgba(16,24,40,.18); }
+    .modal-header { border-bottom-color: #eef1f4; }
+    .modal-footer { border-top-color: #eef1f4; }
+
+    /* Tables: calmer header */
+    .table > thead th { font-size: .78rem; text-transform: uppercase; letter-spacing: .4px; color: #6c757d; font-weight: 600; }
+  </style>
+</head>
+<body>
+  {% set path = request.url.path if request else '' %}
+  <nav class="navbar navbar-expand bg-white border-bottom sticky-top">
+    <div class="container">
+      <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="/resumes/new">
+        <img src="/static/favicon-32.png" width="22" height="22" alt="" class="flex-shrink-0">
+        {{ app_name }}
+      </a>
+      {% if user %}
+      {# Left: the daily workflow — act, review, then the assets it uses. #}
+      <ul class="navbar-nav me-auto">
+        <li class="nav-item"><a class="nav-link {{ 'active' if path == '/resumes/new' }}" href="/resumes/new">Tailor</a></li>
+        <li class="nav-item"><a class="nav-link {{ 'active' if path.startswith('/resumes') and path != '/resumes/new' }}" href="/resumes">History</a></li>
+        <li class="nav-item"><a class="nav-link {{ 'active' if path.startswith('/profiles') }}" href="/profiles">Profiles</a></li>
+        <li class="nav-item"><a class="nav-link {{ 'active' if path.startswith('/templates') }}" href="/templates">Templates</a></li>
+      </ul>
+      {# Right: management & account — out of the workflow's way. #}
+      <div class="d-flex align-items-center gap-2">
+        {% if user.is_admin %}<a class="nav-link {{ 'active' if path.startswith('/admin') }}" href="/admin/users">Admin</a>{% endif %}
+        <a class="nav-link {{ 'active' if path.startswith('/settings') }}" href="/settings" title="Settings">⚙<span class="d-none d-md-inline ms-1">Settings</span></a>
+        <span class="text-secondary small d-none d-lg-inline ms-1">{{ user.email }}</span>
+        <form method="post" action="/logout" class="m-0 ms-1">
+          <button class="btn btn-outline-secondary btn-sm" type="submit">Log out</button>
+        </form>
+      </div>
+      {% endif %}
+    </div>
+  </nav>
+
+  <main class="container py-4">
+    {% block content %}{% endblock %}
+  </main>
+
+  <!-- Global confirm dialog (replaces window.confirm) -->
+  <div class="modal fade" id="appConfirmModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm" style="max-width:400px">
+      <div class="modal-content">
+        <div class="modal-body pt-4 px-4">
+          <div class="fw-semibold mb-1 confirm-title">Are you sure?</div>
+          <div class="text-secondary small confirm-message"></div>
+        </div>
+        <div class="modal-footer border-0 pt-1 px-4 pb-3">
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+          <button type="button" class="btn btn-danger btn-sm px-3 confirm-ok">Confirm</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    // appConfirm(message, {title, okText, okClass}) -> Promise<boolean>
+    window.appConfirm = function (message, opts) {
+      opts = opts || {};
+      return new Promise(function (resolve) {
+        var m = document.getElementById('appConfirmModal');
+        m.querySelector('.confirm-title').textContent = opts.title || 'Are you sure?';
+        m.querySelector('.confirm-message').textContent = message || '';
+        var ok = m.querySelector('.confirm-ok');
+        ok.textContent = opts.okText || 'Confirm';
+        ok.className = 'btn btn-sm px-3 confirm-ok ' + (opts.okClass || 'btn-danger');
+        var modal = bootstrap.Modal.getOrCreateInstance(m);
+        var confirmed = false;
+        function onOk() { confirmed = true; modal.hide(); }
+        ok.addEventListener('click', onOk, { once: true });
+        m.addEventListener('hidden.bs.modal', function h() {
+          m.removeEventListener('hidden.bs.modal', h);
+          ok.removeEventListener('click', onOk);
+          resolve(confirmed);
+        });
+        modal.show();
+      });
+    };
+    // Any form with data-confirm="…" gets the styled dialog instead of submitting
+    // directly. Works for AJAX-injected content too (delegated, capture phase).
+    document.addEventListener('submit', function (e) {
+      var f = e.target.closest ? e.target.closest('form[data-confirm]') : null;
+      if (!f || f.dataset.confirmedOnce) return;
+      e.preventDefault();
+      e.stopPropagation();
+      appConfirm(f.dataset.confirm, {
+        title: f.dataset.confirmTitle || 'Are you sure?',
+        okText: f.dataset.confirmOk || 'Delete',
+        okClass: f.dataset.confirmClass || 'btn-danger'
+      }).then(function (yes) {
+        if (yes) { f.dataset.confirmedOnce = '1'; f.submit(); }
+      });
+    }, true);
+  </script>
+</body>
+</html>

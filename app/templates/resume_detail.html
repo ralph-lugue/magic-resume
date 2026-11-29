@@ -1,0 +1,366 @@
+{% extends "base.html" %}
+{% block title %}{{ resume.title }} · {{ app_name }}{% endblock %}
+{% block content %}
+{% set tparts = resume.title.split(' - ', 1) %}
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+  <div class="min-w-0">
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+      <h1 class="h3 mb-0">{{ tparts[0] }}</h1>
+      {% if tparts|length > 1 %}<span class="text-secondary">{{ tparts[1] }}</span>{% endif %}
+      {% if resume.ats_score %}
+      <span class="badge rounded-pill {{ 'text-bg-success' if resume.ats_score >= 90 else 'text-bg-warning' }}">ATS {{ resume.ats_score|int }}%</span>
+      {% endif %}
+    </div>
+    <div class="d-flex align-items-center gap-2 flex-wrap mt-2 small">
+      {% if resume.target_company %}<span class="chip chip-muted">{{ resume.target_company }}</span>{% endif %}
+      {% if resume.target_salary %}<span class="text-secondary">{{ resume.target_salary }}</span>{% endif %}
+      <span class="text-secondary">{{ resume.created_at.strftime('%b %d, %Y') }}</span>
+      {% if resume.gen_seconds %}<span class="text-secondary">· {{ resume.gen_seconds }}s</span>{% endif %}
+      {% if resume.input_tokens or resume.output_tokens %}
+      <span class="text-secondary" title="{{ '{:,}'.format(resume.input_tokens) }} in / {{ '{:,}'.format(resume.output_tokens) }} out">
+        · {{ '{:,}'.format(resume.input_tokens + resume.output_tokens) }} tokens · ${{ '%.4f'|format(resume.cost or 0) }}
+      </span>
+      {% endif %}
+    </div>
+  </div>
+  <a href="/resumes" class="text-secondary text-decoration-none flex-shrink-0 pt-1">← History</a>
+</div>
+
+{% if request.query_params.get('saved') %}<div class="alert alert-success">Saved. Preview updated.</div>{% endif %}
+{% if request.query_params.get('regenerated') %}<div class="alert alert-success">Regenerated from the original source + job description. This is a new history entry; the previous version is still saved.</div>{% endif %}
+{% if request.query_params.get('error') == 'regen' %}<div class="alert alert-danger">Regeneration failed. Try again.</div>{% endif %}
+{% if request.query_params.get('error') == 'noapi' %}<div class="alert alert-danger">No API key configured, set the provider's API key to regenerate.</div>{% endif %}
+
+{% if email_app %}
+<div class="alert alert-info">
+  📧 This job asks you to apply by email, not through an ATS. Send your application to
+  <strong>{{ email_app.email }}</strong>.
+  <div class="text-secondary small mt-1">Exact wording from the job description: "{{ email_app.sentence }}"</div>
+</div>
+{% endif %}
+
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <a class="btn btn-primary" href="/resumes/{{ resume.id }}/pdf?dl=1">↓ Download PDF</a>
+  <div class="btn-group">
+    <a class="btn btn-outline-secondary" href="/resumes/{{ resume.id }}/pdf" target="_blank">Open PDF</a>
+    <button class="btn btn-outline-secondary" type="button" id="editToggle">✎ Edit content</button>
+  </div>
+  <div class="btn-group">
+    <button class="btn btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#answersModal">Answer questions</button>
+    <button class="btn btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#coverLetterModal">Cover letter</button>
+  </div>
+  <button class="btn btn-link btn-sm text-secondary text-decoration-none px-1" type="button" id="copyBoth"
+          title="Copy the resume text and job description to the clipboard">⧉ Copy resume + JD</button>
+  <a class="btn btn-outline-secondary ms-auto" href="/resumes/new">+ Tailor another</a>
+</div>
+
+{# Hidden plain-text source for the copy button (resume + JD, no markup). #}
+<textarea id="copySrc" class="d-none" readonly>
+{{ data.name }}
+{{ data.title }}
+{{ [data.contact.phone, data.contact.email, data.contact.address, data.contact.linkedin] | select | join('  |  ') }}
+
+SUMMARY
+{{ data.summary | striptags }}
+
+TECHNICAL SKILLS
+{% for g in data.skills %}{{ g.group }}: {{ g.entries | join(', ') }}
+{% endfor %}
+EXPERIENCE
+{% for e in data.experience %}{{ e.role }} - {{ e.company }}{% if e.location %} ({{ e.location }}){% endif %}  {{ e.start }} - {{ e.end }}
+{% for b in e.bullets %}• {{ b | striptags }}
+{% endfor %}
+{% endfor %}EDUCATION
+{% for ed in data.education %}{{ ed.degree }} - {{ ed.school }}{% if ed.year %}, {{ ed.year }}{% endif %}
+{% endfor %}
+{%- if resume.jd %}
+
+=== JOB DESCRIPTION ===
+{{ resume.jd }}
+{%- endif %}
+{%- if user.interview_prompt %}
+
+{{ user.interview_prompt }}
+{%- endif %}</textarea>
+
+<style>
+  #doc { background:#fff; border:1px solid #dee2e6; border-radius:.5rem; padding:34px 40px; color:#1a1a1a; line-height:1.45; font-size:14px; }
+  #doc .d-name { font-size:26px; font-weight:700; }
+  #doc .d-title { font-size:15px; color:#444; margin-top:2px; }
+  #doc .d-contact { font-size:12.5px; color:#555; margin-top:6px; }
+  #doc .d-section { text-transform:uppercase; letter-spacing:1.5px; font-size:12px; font-weight:700; color:#333; border-bottom:1px solid #ccc; padding-bottom:3px; margin:20px 0 8px; }
+  #doc .d-srow { display:flex; gap:10px; margin-bottom:3px; }
+  #doc .d-slabel { font-weight:700; min-width:150px; }
+  #doc .d-job { margin-bottom:12px; }
+  #doc .d-jobhead { display:flex; justify-content:space-between; gap:12px; }
+  #doc .d-role { font-weight:700; }
+  #doc .d-company { color:#333; }
+  #doc .d-dates { color:#666; font-size:12.5px; white-space:nowrap; }
+  #doc ul.d-bullets { margin:5px 0 0 18px; padding:0; }
+  #doc ul.d-bullets li { margin-bottom:3px; }
+  #doc.editing .ed:hover { background:#fff8e1; }
+  #doc.editing .ed:focus { background:#fffdf3; outline:2px solid #ffd54f; border-radius:3px; }
+  #doc.editing .ed:empty::before { content:attr(data-ph); color:#bbb; }
+</style>
+<style>{{ doc_font_css | safe }}</style>
+
+<div id="editbar" class="d-none d-flex align-items-center gap-2 mb-3 px-3 py-2 rounded-3 shadow-sm"
+     style="position:sticky; top:66px; z-index:20; background:#fffdf3; border:1px solid #ffe082">
+  <span class="chip" style="background:#fff3cd; color:#8a6d00">Editing</span>
+  <span class="small flex-grow-1 text-secondary">Click any text to change it · <kbd>Ctrl/Cmd</kbd>+<kbd>B</kbd> to bold</span>
+  <button class="btn btn-success btn-sm px-3" type="button" id="saveBtn">Save changes</button>
+  <button class="btn btn-outline-secondary btn-sm" type="button" id="cancelBtn">Cancel</button>
+</div>
+
+<!-- Primary: the exact template render, editable in place (for templates that carry field mapping). -->
+<div class="card shadow-sm mb-3" id="previewCard">
+  <div class="card-body">
+    <iframe id="pv" data-rid="{{ resume.id }}" src="/resumes/{{ resume.id }}/preview" class="resume-preview" style="height:900px"></iframe>
+  </div>
+</div>
+
+<!-- Fallback field editor, shown only when the template lacks inline-edit mapping. -->
+<div class="card shadow-sm mb-3 d-none" id="fallbackCard">
+  <div class="card-body">
+    <p class="text-secondary small mb-2">This template doesn't support editing on the preview, so edit the fields here, the exact layout updates in the PDF on save.</p>
+    <div id="doc" data-rid="{{ resume.id }}">
+      <header>
+        <div class="d-name ed" data-f="name" data-ph="Name">{{ data.name }}</div>
+        <div class="d-title ed" data-f="title" data-ph="Title">{{ data.title }}</div>
+        <div class="d-contact">
+          <span class="ed" data-f="contact.phone" data-ph="phone">{{ data.contact.phone }}</span> ·
+          <span class="ed" data-f="contact.email" data-ph="email">{{ data.contact.email }}</span> ·
+          <span class="ed" data-f="contact.address" data-ph="address">{{ data.contact.address }}</span> ·
+          <span class="ed" data-f="contact.linkedin" data-ph="linkedin">{{ data.contact.linkedin }}</span>
+        </div>
+      </header>
+
+      <div class="d-section">Summary</div>
+      <div class="ed d-summary" data-f="summary" data-ph="Summary…">{{ data.summary | safe }}</div>
+
+      <div class="d-section">Technical Skills</div>
+      <div data-skills>
+        {% for g in data.skills %}
+        <div class="d-srow" data-skill>
+          <div class="d-slabel ed" data-k="group" data-ph="Group">{{ g.group }}</div>
+          <div class="ed" data-k="entries" data-ph="skill, skill, skill">{{ g.entries | join(', ') }}</div>
+        </div>
+        {% endfor %}
+      </div>
+
+      <div class="d-section">Experience</div>
+      <div data-exps>
+        {% for e in data.experience %}
+        <div class="d-job" data-exp>
+          <div class="d-jobhead">
+            <div><span class="d-role ed" data-k="role" data-ph="Role">{{ e.role }}</span> · <span class="d-company ed" data-k="company" data-ph="Company">{{ e.company }}</span> · <span class="ed" data-k="location" data-ph="Location">{{ e.location }}</span></div>
+            <div class="d-dates"><span class="ed" data-k="start" data-ph="Start">{{ e.start }}</span> - <span class="ed" data-k="end" data-ph="End">{{ e.end }}</span></div>
+          </div>
+          <ul class="d-bullets" data-bullets>
+            {% for b in e.bullets %}<li class="ed">{{ b | safe }}</li>{% endfor %}
+          </ul>
+        </div>
+        {% endfor %}
+      </div>
+
+      <div class="d-section">Education</div>
+      <div data-edus>
+        {% for ed in data.education %}
+        <div class="d-jobhead" data-edu>
+          <div><span class="d-role ed" data-k="degree" data-ph="Degree">{{ ed.degree }}</span> · <span class="ed" data-k="school" data-ph="School">{{ ed.school }}</span> · <span class="ed" data-k="location" data-ph="Location">{{ ed.location }}</span></div>
+          <div class="d-dates ed" data-k="year" data-ph="Year">{{ ed.year }}</div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if resume.jd %}
+<details class="card shadow-sm mb-3">
+  <summary class="card-body py-3">
+    <span class="chev">▸</span> <span class="fw-semibold">Job description</span>
+    {% if resume.target_company %}<span class="chip chip-muted ms-1">{{ resume.target_company }}</span>{% endif %}
+  </summary>
+  <div class="card-body pt-0"><pre class="wrap small mb-0 text-secondary">{{ resume.jd }}</pre></div>
+</details>
+{% endif %}
+
+{% if resume.extra_instructions %}
+<details class="card shadow-sm mb-3">
+  <summary class="card-body py-3">
+    <span class="chev">▸</span> <span class="fw-semibold">Additional instructions</span>
+  </summary>
+  <div class="card-body pt-0"><pre class="wrap small mb-0 text-secondary">{{ resume.extra_instructions }}</pre></div>
+</details>
+{% endif %}
+
+{% if resume.source_resume %}
+<details class="card shadow-sm mb-3">
+  <summary class="card-body py-3">
+    <span class="chev">▸</span> <span class="fw-semibold">Source resume</span>
+    <span class="text-secondary fw-normal small ms-1">what you pasted in</span>
+  </summary>
+  <div class="card-body pt-0"><pre class="wrap small mb-0 text-secondary">{{ resume.source_resume }}</pre></div>
+</details>
+{% endif %}
+
+<div class="d-flex justify-content-end">
+  <form method="post" action="/resumes/{{ resume.id }}/delete"
+        data-confirm="Delete “{{ resume.title }}”? This cannot be undone." data-confirm-title="Delete resume">
+    <button class="ghost-link" type="submit">🗑 Delete this resume</button>
+  </form>
+</div>
+
+{% set answer_targets = [resume] %}
+{% include "answers_widget.html" %}
+{% set saved_cover_letter = resume.cover_letter %}
+{% include "cover_letter_widget.html" %}
+
+{% if saved_answers %}
+<div class="card shadow-sm mt-4" id="savedAnswersCard">
+  <div class="pane-head">
+    <span>Saved answers</span>
+    <span class="text-secondary small">{{ saved_answers|length }} generated</span>
+  </div>
+  <div class="list-group list-group-flush">
+    {% for a in saved_answers %}
+    <div class="list-group-item py-3">
+      <div class="small fw-semibold mb-1">{{ a.question }}</div>
+      <div class="text-secondary small mb-1">{{ a.answer }}</div>
+      <div class="text-body-tertiary small">{{ a.created_at.strftime('%b %d, %Y %H:%M') }}</div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<script>
+(function () {
+  var pv = document.getElementById('pv');
+  var doc = document.getElementById('doc');
+  var editBtn = document.getElementById('editToggle');
+  var saveBtn = document.getElementById('saveBtn');
+  var cancelBtn = document.getElementById('cancelBtn');
+  var editbar = document.getElementById('editbar');
+  var previewCard = document.getElementById('previewCard');
+  var fallbackCard = document.getElementById('fallbackCard');
+  var rid = pv ? pv.dataset.rid : (doc && doc.dataset.rid);
+  var mode = null;  // 'frame' (edit the exact render) | 'doc' (fallback field editor)
+
+  // Read an element keeping only <strong> (bold), flattening everything else.
+  function rich(el) {
+    if (!el) return '';
+    function walk(node) {
+      var out = '';
+      node.childNodes.forEach(function (n) {
+        if (n.nodeType === 3) { out += n.textContent; return; }
+        if (n.nodeType !== 1) return;
+        var tag = n.tagName.toLowerCase();
+        var inner = walk(n);
+        if (tag === 'strong' || tag === 'b') out += '<strong>' + inner + '</strong>';
+        else out += inner + (/^(div|p|li|br|td|tr)$/.test(tag) ? ' ' : '');
+      });
+      return out;
+    }
+    return walk(el).replace(/\s+/g, ' ').trim();
+  }
+  function txt(el) { return el ? (el.textContent || '').replace(/\s+/g, ' ').trim() : ''; }
+
+  // Collect the structured form payload from a root (iframe doc or the fallback).
+  function collect(root) {
+    var f = {};
+    f.name = txt(root.querySelector('[data-f="name"]'));
+    f.title = txt(root.querySelector('[data-f="title"]'));
+    ['phone', 'email', 'address', 'linkedin'].forEach(function (k) {
+      f['contact_' + k] = txt(root.querySelector('[data-f="contact.' + k + '"]'));
+    });
+    f.summary = rich(root.querySelector('[data-f="summary"]'));
+
+    var skills = root.querySelectorAll('[data-skills] [data-skill]');
+    f.skills_count = skills.length;
+    skills.forEach(function (row, i) {
+      f['skill_' + i + '_group'] = txt(row.querySelector('[data-k="group"]'));
+      var entries = txt(row.querySelector('[data-k="entries"]')).split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+      f['skill_' + i + '_entries'] = entries.join('\n');
+    });
+
+    var exps = root.querySelectorAll('[data-exps] [data-exp]');
+    f.exp_count = exps.length;
+    exps.forEach(function (row, i) {
+      ['role', 'company', 'location', 'start', 'end'].forEach(function (k) {
+        f['exp_' + i + '_' + k] = txt(row.querySelector('[data-k="' + k + '"]'));
+      });
+      var bullets = [];
+      row.querySelectorAll('[data-bullets] li').forEach(function (li) { var v = rich(li); if (v) bullets.push(v); });
+      f['exp_' + i + '_bullets'] = bullets.join('\n');
+    });
+
+    var edus = root.querySelectorAll('[data-edus] [data-edu]');
+    f.edu_count = edus.length;
+    edus.forEach(function (row, i) {
+      ['school', 'degree', 'location', 'year'].forEach(function (k) {
+        f['edu_' + i + '_' + k] = txt(row.querySelector('[data-k="' + k + '"]'));
+      });
+    });
+    return f;
+  }
+
+  function frameDoc() {
+    try { return pv.contentDocument || pv.contentWindow.document; } catch (e) { return null; }
+  }
+
+  var FRAME_CSS =
+    '[data-f]:hover,[data-k]:hover,[data-bullets] li:hover{background:#fff8e1;}' +
+    '[contenteditable="true"]:focus{background:#fffef5;outline:2px solid #ffd54f;border-radius:3px;}';
+
+  function startEdit() {
+    var idoc = frameDoc();
+    if (idoc && idoc.querySelector('[data-f="name"]')) {
+      mode = 'frame';
+      var st = idoc.createElement('style'); st.textContent = FRAME_CSS; idoc.head.appendChild(st);
+      idoc.querySelectorAll('[data-f],[data-k]').forEach(function (el) { el.contentEditable = 'true'; });
+      idoc.querySelectorAll('[data-bullets] li').forEach(function (li) { li.contentEditable = 'true'; });
+    } else {
+      mode = 'doc';
+      previewCard.classList.add('d-none');
+      fallbackCard.classList.remove('d-none');
+      doc.classList.add('editing');
+      doc.querySelectorAll('.ed').forEach(function (el) { el.contentEditable = 'true'; });
+    }
+    editBtn.classList.add('d-none');
+    editbar.classList.remove('d-none');
+    editbar.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  editBtn.addEventListener('click', startEdit);
+  cancelBtn.addEventListener('click', function () { window.location.reload(); });
+  saveBtn.addEventListener('click', function () {
+    var root = mode === 'frame' ? frameDoc() : doc;
+    if (!root) { window.location.reload(); return; }
+    saveBtn.disabled = true; saveBtn.textContent = 'Saving…';
+    var f = collect(root);
+    var form = document.createElement('form');
+    form.method = 'post';
+    form.action = '/resumes/' + rid;
+    Object.keys(f).forEach(function (k) {
+      var inp = document.createElement('input');
+      inp.type = 'hidden'; inp.name = k; inp.value = f[k];
+      form.appendChild(inp);
+    });
+    document.body.appendChild(form);
+    form.submit();
+  });
+
+  // One-click copy of the plain resume text + JD.
+  var copyBtn = document.getElementById('copyBoth');
+  if (copyBtn) copyBtn.addEventListener('click', function () {
+    var src = document.getElementById('copySrc');
+    navigator.clipboard.writeText(src.value.trim()).then(function () {
+      copyBtn.textContent = '✓ Copied';
+      setTimeout(function () { copyBtn.textContent = '⧉ Copy resume + JD'; }, 1400);
+    });
+  });
+})();
+</script>
+{% endblock %}

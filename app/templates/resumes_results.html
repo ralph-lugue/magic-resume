@@ -1,0 +1,72 @@
+{% if resumes %}
+<div class="card shadow-sm">
+  <div class="list-group list-group-flush">
+    {% for r in resumes %}
+    {% set parts = r.title.split(' - ', 1) %}
+    <div class="list-group-item py-3">
+      <div class="d-flex justify-content-between align-items-center gap-3 flex-wrap">
+        <div class="min-w-0">
+          <div class="d-flex align-items-baseline gap-2 flex-wrap">
+            <a href="/resumes/{{ r.id }}" class="fw-semibold text-decoration-none link-body-emphasis">{{ parts[0] }}</a>
+            {% if parts|length > 1 %}<span class="text-secondary small">{{ parts[1] }}</span>{% endif %}
+            {% if r.ats_score %}
+            <span class="badge rounded-pill {{ 'text-bg-success' if r.ats_score >= 90 else 'text-bg-warning' }}">ATS {{ r.ats_score|int }}%</span>
+            {% endif %}
+          </div>
+          <div class="small mt-1 d-flex align-items-center gap-2 flex-wrap">
+            {% if r.target_company %}
+            <span class="badge text-bg-light border fw-normal">{{ r.target_company }}</span>
+            {% endif %}
+            {% if r.target_salary %}<span class="text-secondary">{{ r.target_salary }}</span>{% endif %}
+            <span class="text-secondary">{{ r.created_at.strftime('%b %d, %Y') }}</span>
+            {% if r.gen_seconds %}<span class="text-secondary">· {{ r.gen_seconds }}s</span>{% endif %}
+            {% if r.cost %}<span class="text-secondary">· ${{ '%.4f'|format(r.cost) }}</span>{% endif %}
+          </div>
+        </div>
+        <div class="d-flex align-items-center gap-2 flex-shrink-0">
+          <a class="btn btn-outline-secondary btn-sm" href="/resumes/{{ r.id }}/pdf?dl=1">PDF</a>
+          <a class="btn btn-primary btn-sm" href="/resumes/{{ r.id }}">Open</a>
+          <form method="post" action="/resumes/{{ r.id }}/delete" class="m-0"
+                data-confirm="Delete “{{ r.title }}”? This cannot be undone." data-confirm-title="Delete resume">
+            <input type="hidden" name="q" value="{{ q or '' }}">
+            <input type="hidden" name="page" value="{{ page }}">
+            <button class="btn btn-outline-danger btn-sm" type="submit" title="Delete">✕</button>
+          </form>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+{% if pages > 1 %}
+<nav class="mt-3">
+  <ul class="pagination pagination-sm justify-content-center mb-0">
+    {% if page > 1 %}
+      <li class="page-item"><a class="page-link" href="/resumes?page={{ page - 1 }}{{ filter_qs }}">← Prev</a></li>
+    {% else %}
+      <li class="page-item disabled"><span class="page-link">← Prev</span></li>
+    {% endif %}
+    <li class="page-item disabled"><span class="page-link">Page {{ page }} of {{ pages }}</span></li>
+    {% if page < pages %}
+      <li class="page-item"><a class="page-link" href="/resumes?page={{ page + 1 }}{{ filter_qs }}">Next →</a></li>
+    {% else %}
+      <li class="page-item disabled"><span class="page-link">Next →</span></li>
+    {% endif %}
+  </ul>
+</nav>
+{% endif %}
+
+{% else %}
+<div class="card shadow-sm">
+  <div class="card-body text-center text-secondary py-5">
+    {% if q or date %}
+    <div class="mb-1">No resumes match your filters.</div>
+    <a href="/resumes" class="small">Clear filters</a>
+    {% else %}
+    <div class="mb-1">No resumes yet.</div>
+    <a href="/resumes/new" class="small">Tailor your first one</a>
+    {% endif %}
+  </div>
+</div>
+{% endif %}

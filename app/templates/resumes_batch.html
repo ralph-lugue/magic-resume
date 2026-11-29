@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Generated resumes · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+  <div>
+    <h1 class="h3 mb-0">Generated resumes <span class="text-secondary">({{ resumes|length }})</span></h1>
+    <div class="text-secondary small">Each source was tailored independently, scroll sideways to compare.</div>
+  </div>
+  <div class="d-flex gap-2">
+    <button class="btn btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#answersModal">Answer questions</button>
+    <a class="btn btn-outline-secondary" href="/resumes">History</a>
+    <a class="btn btn-primary" href="/resumes/new">+ Tailor more</a>
+  </div>
+</div>
+
+{% if email_app %}
+<div class="alert alert-info">
+  📧 This job asks you to apply by email, not through an ATS. Send your application to
+  <strong>{{ email_app.email }}</strong>.
+  <div class="text-secondary small mt-1">Exact wording from the job description: "{{ email_app.sentence }}"</div>
+</div>
+{% endif %}
+
+{% if resumes %}
+<div class="d-flex flex-nowrap gap-3 overflow-auto pb-3">
+  {% for r in resumes %}
+  {% set tparts = r.title.split(' - ', 1) %}
+  <div class="card shadow-sm flex-shrink-0" style="width:420px">
+    <div class="card-body pb-2">
+      <div class="d-flex align-items-center gap-2">
+        <span class="fw-semibold text-truncate" title="{{ r.title }}">{{ tparts[0] }}</span>
+        {% if r.ats_score %}<span class="badge rounded-pill {{ 'text-bg-success' if r.ats_score >= 90 else 'text-bg-warning' }} flex-shrink-0">ATS {{ r.ats_score|int }}%</span>{% endif %}
+      </div>
+      <div class="d-flex align-items-center gap-2 small mt-1 mb-2 flex-wrap">
+        {% if tparts|length > 1 %}<span class="text-secondary text-truncate">{{ tparts[1] }}</span>{% endif %}
+        {% if r.target_company %}<span class="chip chip-muted">{{ r.target_company }}</span>{% endif %}
+        {% if r.cost %}<span class="text-secondary">${{ '%.4f'|format(r.cost) }}</span>{% endif %}
+      </div>
+      <iframe src="/resumes/{{ r.id }}/preview" class="resume-preview" style="height:560px"></iframe>
+    </div>
+    <div class="card-footer-bar">
+      <a class="btn btn-outline-secondary btn-sm" href="/resumes/{{ r.id }}">Open / Edit</a>
+      <a class="btn btn-primary btn-sm px-3" href="/resumes/{{ r.id }}/pdf?dl=1">↓ Download</a>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card shadow-sm">
+  <div class="card-body text-center text-secondary py-5">
+    <div class="mb-1">Nothing to show.</div>
+    <a href="/resumes/new" class="small">Tailor a resume</a>
+  </div>
+</div>
+{% endif %}
+
+{% if resumes %}
+{% set answer_targets = resumes %}
+{% include "answers_widget.html" %}
+{% endif %}
+{% endblock %}

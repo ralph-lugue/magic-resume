@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block title %}{{ tpl.name }} · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+  <div class="min-w-0">
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+      <h1 class="h3 mb-0">{{ tpl.name }}</h1>
+      {% if tpl.font_theme %}<span class="chip chip-muted">{{ tpl.font_theme }}</span>{% endif %}
+    </div>
+    <div class="text-secondary small mt-1">Edit the layout, preview with sample data, or download the PDF.
+      {% if tpl.input_tokens or tpl.output_tokens %}
+      · {{ '{:,}'.format(tpl.input_tokens + tpl.output_tokens) }} tokens · ${{ '%.4f'|format(tpl.cost or 0) }}
+      {% endif %}
+    </div>
+  </div>
+  <a href="/templates" class="text-secondary text-decoration-none pt-1">← All templates</a>
+</div>
+
+{% if request.query_params.get('saved') %}<div class="alert alert-success">Saved.</div>{% endif %}
+{% if request.query_params.get('error') == 'refine' %}<div class="alert alert-danger">Couldn't apply that change. Try rephrasing.</div>{% endif %}
+{% if request.query_params.get('error') == 'noapi' %}<div class="alert alert-danger">No API key configured, set the provider's API key to use AI refine.</div>{% endif %}
+{% if request.query_params.get('error') == 'render' %}<div class="alert alert-danger">This template fails to render, the live preview below shows the exact error. Fix the HTML/CSS, or paste the error into “Refine with a prompt”.</div>{% endif %}
+
+<div class="d-flex flex-wrap gap-2 mb-3">
+  <a class="btn btn-primary" href="/templates/{{ tpl.id }}/pdf" target="_blank">Open PDF</a>
+  <a class="btn btn-outline-secondary" href="/templates/{{ tpl.id }}/preview" target="_blank">Open HTML preview</a>
+</div>
+
+<div class="card shadow-sm mb-3">
+  <div class="card-body">
+    <div class="pane-head">
+      <span class="step-badge">✦</span>
+      <span class="pane-title">Refine with a prompt</span>
+      <span class="pane-sub">the AI rewrites the layout, doesn't count against your generation limit</span>
+    </div>
+    <form method="post" action="/templates/{{ tpl.id }}/refine" id="refineform">
+      <div class="d-flex gap-2 align-items-start">
+        <textarea class="form-control" name="instruction" rows="2" required
+          placeholder="e.g. Make the name larger and centered; put skills in two columns; tighten the margins; add a thin rule under each section."></textarea>
+        <button class="btn btn-primary flex-shrink-0" type="submit" id="refinebtn">Update template</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card shadow-sm mb-3">
+  <div class="card-body">
+    <h2 class="h6 mb-2">Live preview <span class="text-secondary fw-normal small">(sample data)</span></h2>
+    <iframe src="/templates/{{ tpl.id }}/preview" class="resume-preview" style="height:560px"></iframe>
+  </div>
+</div>
+
+<div class="overlay" id="refineOverlay">
+  <div class="card shadow" style="width:340px">
+    <div class="card-body text-center">
+      <div class="spinner-border text-primary mb-2"></div>
+      <h2 class="h6 mb-1">Updating template…</h2>
+      <div class="text-secondary small">Rewriting the layout with the AI.</div>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  var f = document.getElementById('refineform');
+  if (f) f.addEventListener('submit', function () {
+    document.getElementById('refineOverlay').classList.add('show');
+    var b = document.getElementById('refinebtn'); b.disabled = true; b.textContent = 'Updating…';
+  });
+})();
+</script>
+
+<form method="post" action="/templates/{{ tpl.id }}">
+  <div class="card shadow-sm">
+    <div class="card-body pb-3">
+      <div class="pane-head">
+        <span class="step-badge">⚙</span>
+        <span class="pane-title">Template settings</span>
+        <span class="pane-sub">name, font, and the underlying layout code</span>
+      </div>
+      <div class="row g-3">
+        <div class="col-md-4">
+          <label class="form-label small text-secondary mb-1" for="name">Name</label>
+          <input class="form-control" id="name" name="name" type="text" value="{{ tpl.name }}" required>
+        </div>
+        <div class="col-md-5">
+          <label class="form-label small text-secondary mb-1" for="note">Note / general prompt</label>
+          <input class="form-control" id="note" name="note" type="text" value="{{ tpl.note }}">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small text-secondary mb-1" for="font_theme">Font <span class="text-body-tertiary">(overrides CSS)</span></label>
+          <select class="form-select" id="font_theme" name="font_theme">
+            <option value="" {% if not tpl.font_theme %}selected{% endif %}>Template default</option>
+            {% for ft in font_themes %}<option value="{{ ft.key }}" {% if tpl.font_theme == ft.key %}selected{% endif %}>{{ ft.label }}</option>{% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="row g-3 mt-0">
+        <div class="col-lg-6">
+          <label class="form-label small text-secondary mb-1" for="html">HTML body <span class="text-body-tertiary">(Jinja, variable: <code>resume</code>)</span></label>
+          <textarea class="form-control code-area" id="html" name="html" rows="16" spellcheck="false">{{ tpl.html }}</textarea>
+        </div>
+        <div class="col-lg-6">
+          <label class="form-label small text-secondary mb-1" for="css">CSS</label>
+          <textarea class="form-control code-area" id="css" name="css" rows="16" spellcheck="false">{{ tpl.css }}</textarea>
+        </div>
+      </div>
+    </div>
+    <div class="card-footer-bar">
+      <span class="text-secondary small">Changes apply to every resume that uses this template.</span>
+      <button class="btn btn-primary px-4" type="submit">Save changes</button>
+    </div>
+  </div>
+</form>
+
+<div class="d-flex justify-content-end mt-2">
+  <form method="post" action="/templates/{{ tpl.id }}/delete"
+        data-confirm="Delete this template? Resumes using it fall back to the built-in layout." data-confirm-title="Delete template">
+    <button class="ghost-link" type="submit">🗑 Delete this template</button>
+  </form>
+</div>
+{% endblock %}
